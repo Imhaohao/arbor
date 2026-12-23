@@ -10,12 +10,15 @@ import { didForAgent } from "../lib/hive/blackboard-core";
 import {
   AGENT_BLACKBOARD_MAX_RAW_BODY_CHARS,
   isAssignedDagCollaborator,
+  listEntriesForTool,
+  openAgentBlackboardEntry,
   parseAgentBlackboardAppendRequest,
   parseAgentBlackboardReadRequest,
   selectAgentBlackboardEntries,
   toAgentBlackboardStoredEntry,
   type AgentBlackboardAppendRequest,
   type AgentBlackboardReadRequest,
+  type AgentBlackboardViewEntry,
 } from "../lib/hive/agent-blackboard-core";
 
 const signedArgs = {
@@ -46,7 +49,12 @@ const kindValidator = v.union(
 );
 
 const valueValidator = v.union(
-  v.object({ type: v.literal("text"), text: v.string() }),
+  v.object({
+    type: v.literal("text"),
+    text: v.string(),
+    total_chars: v.number(),
+    next_offset: v.optional(v.number()),
+  }),
   v.object({
     type: v.literal("artifact_reference"),
     version: v.literal(1),
@@ -58,6 +66,7 @@ const valueValidator = v.union(
 
 const entryValidator = v.object({
   entry_id: v.string(),
+  ref: v.string(),
   node_id: v.optional(v.string()),
   agent_id: v.string(),
   kind: kindValidator,
@@ -147,6 +156,19 @@ function decodedPayload(
   return parseAgentData(args.raw_body, args.format);
 }
 
+/** One page of the linked note, or null when the link names no visible note. */
+async function openNote(
+  ctx: ActionCtx,
+  dagId: Id<"hive_dags">,
+  open: NonNullable<AgentBlackboardReadRequest["open"]>,
+): Promise<AgentBlackboardViewEntry | null> {
+  const row: Doc<"scratchpad_entries"> | null = await ctx.runQuery(
+    internal.scratchpad._getEntryInDag,
+    { dag_id: dagId, entry_id: open.entry_id },
+  );
+  return row ? openAgentBlackboardEntry(row, open.offset) : null;
+}
+
 export const readSigned = action({
   args: signedArgs,
   returns: v.union(
@@ -189,15 +211,22 @@ export const readSigned = action({
       });
       if (!node) return failure(403, "not_dag_collaborator");
 
-      const rows: Array<Doc<"scratchpad_entries">> = await ctx.runQuery(
-        internal.scratchpad._forDag,
-        { dag_id: dagId },
-      );
-      const entries = selectAgentBlackboardEntries({
-        rows,
-        namespace: request.namespace,
-        limit: request.limit,
-      });
+      let entries: AgentBlackboardViewEntry[];
+      if (request.open) {
+        const note = await openNote(ctx, dagId, request.open);
+        if (!note) return failure(404, "unknown_entry");
+        entries = [note];
+      } else {
+        const rows: Array<Doc<"scratchpad_entries">> = await ctx.runQuery(
+          internal.scratchpad._forDag,
+          { dag_id: dagId },
+        );
+        entries = selectAgentBlackboardEntries({
+          rows,
+          namespace: request.namespace,
+          limit: request.limit,
+        });
+      }
       return {
         ok: true as const,
         dag_id: dagId,
@@ -348,14 +377,19 @@ export const invokeTrusted = internalAction({
 
     if (args.operation === "read") {
       const request = parseAgentBlackboardReadRequest(scopedPayload);
+      const scoped = { dag_id: scope.dagId, node_id: scope.nodeId };
+      if (request.open) {
+        const note = await openNote(ctx, scope.dagId, request.open);
+        if (!note) throw new Error("unknown_entry");
+        return { ...scoped, entries: [note] };
+      }
       const rows: Array<Doc<"scratchpad_entries">> = await ctx.runQuery(
         internal.scratchpad._forDag,
         { dag_id: scope.dagId },
       );
       return {
-        dag_id: scope.dagId,
-        node_id: scope.nodeId,
-        entries: selectAgentBlackboardEntries({
+        ...scoped,
+        ...listEntriesForTool({
           rows,
           namespace: request.namespace,
           limit: request.limit,

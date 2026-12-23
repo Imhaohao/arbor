@@ -4,7 +4,7 @@
 // convex/scratchpad.ts and convex/scratchpadActions.ts.
 
 import { formatStructuredBlock, type AgentFormat } from "../toon";
-import type { BlackboardKind } from "./blackboard-core";
+import { blackboardRef, safeCutIndex, type BlackboardKind } from "./blackboard-core";
 
 export interface ScratchpadWrite {
   dag_id: string;
@@ -122,58 +122,95 @@ export function assembleNodeContext(args: {
   return formatEntriesForPrompt(deduped, args.maxChars ?? 4000);
 }
 
+type PointerEntry = ContextEntry & {
+  namespace?: string;
+  revision?: number;
+  content_format?: string;
+};
+
+const MIN_EXCERPT_CHARS = 100;
+
+function uniqueByEntryId(entries: PointerEntry[]): PointerEntry[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    if (!entry.entry_id) return true;
+    if (seen.has(entry.entry_id)) return false;
+    seen.add(entry.entry_id);
+    return true;
+  });
+}
+
 /**
- * Compact blackboard view for worker prompts. Each row carries a stable board
- * pointer and a bounded excerpt, so workers receive relevant state without the
- * full message history. TOON is selected by Arbor's existing format switch.
+ * Compact blackboard view for worker prompts. Each row carries a link, the
+ * note's full length and an excerpt, so a worker can see when text is missing
+ * and open the rest with blackboard_read.
+ *
+ * `required` notes (upstream results and critiques) use any spare budget for
+ * longer excerpts. `related` notes (semantic recall) are dropped first when the
+ * block does not fit, then `required` ones from the end of the list.
  */
 export function assembleBlackboardPointers(args: {
   dagId: string;
-  entries: Array<
-    ContextEntry & {
-      namespace?: string;
-      revision?: number;
-      content_format?: string;
-    }
-  >;
+  required: PointerEntry[];
+  related: PointerEntry[];
   maxChars?: number;
   format?: AgentFormat;
 }): string {
-  const seen = new Set<string>();
-  let rows = [...args.entries]
-    .sort((a, b) => a.created_at - b.created_at)
-    .filter((entry) => {
-      if (!entry.entry_id) return true;
-      if (seen.has(entry.entry_id)) return false;
-      seen.add(entry.entry_id);
-      return true;
-    })
-    .map((entry) => ({
-      ref: entry.entry_id
-        ? `bb://${args.dagId}/${entry.namespace ?? "general"}/${entry.entry_id}`
-        : `bb://${args.dagId}/${entry.namespace ?? "general"}`,
-      artifact_ref: entry.artifact_id
-        ? `artifact://${entry.artifact_id}`
-        : undefined,
-      namespace: entry.namespace ?? "general",
-      kind: entry.kind,
-      writer: entry.agent_id,
-      confidence: Number(entry.confidence.toFixed(2)),
-      revision: entry.revision ?? 0,
-      format: entry.content_format ?? "text",
-      excerpt: entry.content.slice(0, MAX_CONTENT_CHARS),
-    }));
-  if (rows.length === 0) return "";
-
+  const all = uniqueByEntryId([...args.required, ...args.related]);
+  if (all.length === 0) return "";
+  const required = new Set(args.required);
+  const requiredCount = all.filter((entry) => required.has(entry)).length;
   const maxChars = args.maxChars ?? 4000;
-  while (rows.length > 1) {
-    const block = formatStructuredBlock("Blackboard pointers", { entries: rows }, {
+
+  const render = (entries: PointerEntry[], requiredExcerpt: number): string => {
+    const rows = [...entries]
+      .sort((a, b) => a.created_at - b.created_at)
+      .map((entry) => ({
+        ref: entry.entry_id
+          ? blackboardRef(args.dagId, entry.namespace, entry.entry_id)
+          : `bb://${args.dagId}/${entry.namespace ?? "general"}`,
+        artifact_ref: entry.artifact_id
+          ? `artifact://${entry.artifact_id}`
+          : undefined,
+        namespace: entry.namespace ?? "general",
+        kind: entry.kind,
+        writer: entry.agent_id,
+        confidence: Number(entry.confidence.toFixed(2)),
+        revision: entry.revision ?? 0,
+        format: entry.content_format ?? "text",
+        total_chars: entry.content.length,
+        excerpt: entry.content.slice(
+          0,
+          safeCutIndex(
+            entry.content,
+            required.has(entry) ? requiredExcerpt : MAX_CONTENT_CHARS,
+          ),
+        ),
+      }));
+    return formatStructuredBlock("Blackboard pointers", { entries: rows }, {
       override: args.format,
     }).text;
-    if (block.length <= maxChars) return block;
-    rows = rows.slice(1);
+  };
+
+  let kept = all;
+  let excerpt = Math.max(
+    MIN_EXCERPT_CHARS,
+    Math.floor(maxChars / Math.max(1, requiredCount)),
+  );
+  let block = render(kept, excerpt);
+  while (block.length > maxChars) {
+    if (requiredCount > 0 && excerpt > MAX_CONTENT_CHARS) {
+      excerpt = Math.max(MAX_CONTENT_CHARS, Math.floor(excerpt * 0.9));
+    } else if (kept.length > requiredCount) {
+      kept = kept.slice(0, -1);
+    } else if (excerpt > MIN_EXCERPT_CHARS) {
+      excerpt = Math.max(MIN_EXCERPT_CHARS, Math.floor(excerpt * 0.9));
+    } else if (kept.length > 1) {
+      kept = kept.slice(0, -1);
+    } else {
+      break;
+    }
+    block = render(kept, excerpt);
   }
-  return formatStructuredBlock("Blackboard pointers", { entries: rows }, {
-    override: args.format,
-  }).text;
+  return block;
 }

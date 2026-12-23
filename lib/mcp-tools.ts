@@ -590,7 +590,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "blackboard_read_signed",
     description:
-      "Read the shared blackboard as an authenticated agent assigned to a Hive node. The signed payload supplies dag_id, node_id, optional namespace, and limit.",
+      "Read the shared blackboard as an authenticated agent assigned to a Hive node. The signed payload supplies dag_id, node_id, and either an optional namespace and limit to list entries, or a ref (bb:// link) and optional offset to open one note in full.",
     inputSchema: {
       type: "object",
       required: ["signed_payload", "agent_id", "timestamp", "nonce", "signature"],

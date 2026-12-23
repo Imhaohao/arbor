@@ -274,7 +274,8 @@ export const routeNode = internalAction({
 
     const sharedContext = assembleBlackboardPointers({
       dagId: String(args.dag_id),
-      entries: [...dependencyEntries, ...reviewEntries, ...recallEntries],
+      required: [...reviewEntries, ...dependencyEntries],
+      related: recallEntries,
       maxChars: 4000,
     });
 
@@ -657,7 +658,8 @@ export const routeNode = internalAction({
       `\n\nTask class: ${taskClass}` +
       workspaceContext +
       (sharedContext
-        ? "\n\n---\nAgentic blackboard context (follow bb:// pointers; verify " +
+        ? "\n\n---\nAgentic blackboard context (excerpts; when total_chars is longer " +
+          "than an excerpt, open its bb:// ref with a blackboard read; verify " +
           "low-confidence entries and address review critiques):\n" +
           sharedContext +
           "\n---"

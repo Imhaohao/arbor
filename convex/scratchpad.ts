@@ -10,6 +10,7 @@ import { internalMutation, internalQuery, query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import {
   blackboardVerifyEnabled,
+  cutOversizedNote,
   makeGist,
   normalizeBlackboardNamespace,
   resolveBlackboardVerification,
@@ -33,7 +34,6 @@ const contentFormatValidator = v.union(
   v.literal("toon"),
 );
 
-const MAX_CONTENT_CHARS = 16_000;
 const FOR_DAG_LIMIT = 200;
 const FOR_NODE_LIMIT = 50;
 
@@ -99,7 +99,8 @@ export const _write = internalMutation({
   returns: v.id("scratchpad_entries"),
   handler: async (ctx, args): Promise<Id<"scratchpad_entries">> => {
     const confidence = Math.max(0, Math.min(1, args.confidence));
-    const content = args.content.slice(0, MAX_CONTENT_CHARS);
+    const cut = cutOversizedNote(args.content);
+    const content = cut ?? args.content;
     const namespace = normalizeBlackboardNamespace(
       args.namespace,
       args.kind as BlackboardKind,
@@ -149,8 +150,8 @@ export const _write = internalMutation({
       kind: args.kind,
       namespace,
       content,
-      content_format: args.content_format ?? "text",
-      content_type: args.content_type ?? "text/plain",
+      content_format: cut ? "text" : (args.content_format ?? "text"),
+      content_type: cut ? "text/plain" : (args.content_type ?? "text/plain"),
       writer_did: args.writer_did,
       verified_writer: args.verified_writer ?? true,
       supersedes_entry_id: args.supersedes_entry_id,
@@ -218,6 +219,21 @@ export const _getEntry = internalQuery({
     args,
   ): Promise<Doc<"scratchpad_entries"> | null> => {
     return await ctx.db.get(args.entry_id);
+  },
+});
+
+// 6b. Get one entry by the id inside a bb:// link, only if it belongs to this
+//     DAG. The id comes from an agent, so a malformed one resolves to null.
+export const _getEntryInDag = internalQuery({
+  args: { dag_id: v.id("hive_dags"), entry_id: v.string() },
+  returns: v.union(v.any(), v.null()),
+  handler: async (
+    ctx,
+    args,
+  ): Promise<Doc<"scratchpad_entries"> | null> => {
+    const id = ctx.db.normalizeId("scratchpad_entries", args.entry_id);
+    const entry = id ? await ctx.db.get(id) : null;
+    return entry?.dag_id === args.dag_id ? entry : null;
   },
 });
 

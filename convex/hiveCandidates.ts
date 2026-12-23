@@ -34,7 +34,6 @@ import {
 } from "../lib/hive/candidate-search-core";
 
 const MAX_OUTPUT_CHARS = 50000;
-const MAX_SCRATCHPAD_CHARS = 8000;
 
 const candidateStatusValidator = v.union(
   v.literal("contender"),
@@ -299,7 +298,7 @@ export const _settleBarrier = internalMutation({
           node_id: args.node_id,
           task_id: winnerRow.task_id,
           agent_id: selection.winner.agent_id,
-          output_text: winnerOutput.slice(0, MAX_SCRATCHPAD_CHARS),
+          output_text: winnerOutput,
           score: selection.winner.calibrated_score,
           margin: selection.margin,
           candidates: rows.length,

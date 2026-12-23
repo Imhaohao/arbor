@@ -1,5 +1,9 @@
 import {
+  blackboardRef,
+  isBlackboardKind,
   normalizeBlackboardNamespace,
+  parseBlackboardRef,
+  safeCutIndex,
   type BlackboardKind,
 } from "./blackboard-core";
 
@@ -7,6 +11,12 @@ export const AGENT_BLACKBOARD_DEFAULT_READ_LIMIT = 25;
 export const AGENT_BLACKBOARD_MAX_READ_LIMIT = 50;
 export const AGENT_BLACKBOARD_MAX_RAW_BODY_CHARS = 12_000;
 export const AGENT_BLACKBOARD_MAX_TEXT_CHARS = 4_000;
+/**
+ * Size of one page when a note is opened by its link, counted as JSON because
+ * the tool harness clips the JSON result at 8,000 characters. The difference
+ * leaves room for the fields around the text.
+ */
+export const AGENT_BLACKBOARD_PAGE_CHARS = 7_000;
 export const AGENT_BLACKBOARD_MAX_LABEL_CHARS = 240;
 export const AGENT_BLACKBOARD_MAX_ARTIFACT_ID_CHARS = 256;
 
@@ -37,6 +47,8 @@ export interface AgentBlackboardReadRequest {
   node_id: string;
   namespace?: string;
   limit: number;
+  /** Set when the agent opens one note by its bb:// link. */
+  open?: { entry_id: string; offset: number };
 }
 
 export interface AgentBlackboardTextAppendRequest {
@@ -88,6 +100,7 @@ export interface AgentBlackboardStoredEntry {
 
 export type AgentBlackboardViewEntry = {
   entry_id: string;
+  ref: string;
   node_id?: string;
   agent_id: string;
   kind: BlackboardKind;
@@ -95,12 +108,19 @@ export type AgentBlackboardViewEntry = {
   confidence: number;
   created_at: number;
   value:
-    | { type: "text"; text: string }
+    | {
+        type: "text";
+        text: string;
+        total_chars: number;
+        /** Present when text remains: open the ref at this offset to continue. */
+        next_offset?: number;
+      }
     | AgentBlackboardArtifactReference;
 };
 
 interface ScratchpadLikeEntry {
   _id: unknown;
+  dag_id: unknown;
   node_id?: unknown;
   agent_id: unknown;
   kind: unknown;
@@ -189,13 +209,35 @@ function normalizedNamespace(
   return namespace;
 }
 
+function parseOpenRequest(
+  row: Record<string, unknown>,
+  dagId: string,
+): AgentBlackboardReadRequest["open"] {
+  if (row.ref === undefined) {
+    if (row.offset !== undefined) throw new Error("offset requires ref");
+    return undefined;
+  }
+  if (row.namespace !== undefined || row.limit !== undefined) {
+    throw new Error("ref cannot be combined with namespace or limit");
+  }
+  const target = parseBlackboardRef(requiredId(row.ref, "ref"));
+  if (target.dag_id !== dagId) {
+    throw new Error("ref points to a different DAG");
+  }
+  const offset = row.offset ?? 0;
+  if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) {
+    throw new Error("offset must be a non-negative integer");
+  }
+  return { entry_id: target.entry_id, offset };
+}
+
 export function parseAgentBlackboardReadRequest(
   value: unknown,
 ): AgentBlackboardReadRequest {
   const row = objectRow(value, "blackboard read request");
   assertOnlyKeys(
     row,
-    ["dag_id", "node_id", "namespace", "limit"],
+    ["dag_id", "node_id", "namespace", "limit", "ref", "offset"],
     "blackboard read request",
   );
   const limit = row.limit ?? AGENT_BLACKBOARD_DEFAULT_READ_LIMIT;
@@ -219,11 +261,14 @@ export function parseAgentBlackboardReadRequest(
       throw new Error("the system namespace is not agent-readable");
     }
   }
+  const dag_id = requiredId(row.dag_id, "dag_id");
+  const open = parseOpenRequest(row, dag_id);
   return {
-    dag_id: requiredId(row.dag_id, "dag_id"),
+    dag_id,
     node_id: requiredId(row.node_id, "node_id", 128),
     ...(namespace ? { namespace } : {}),
     limit,
+    ...(open ? { open } : {}),
   };
 }
 
@@ -393,58 +438,116 @@ function parseArtifactReference(content: string): AgentBlackboardArtifactReferen
   }
 }
 
+/** Where a page must end so its text, escaped as JSON, stays within maxChars. */
+function pageEnd(content: string, start: number, maxChars: number): number {
+  let end = start;
+  let used = 0;
+  while (end < content.length) {
+    const char = String.fromCodePoint(content.codePointAt(end) as number);
+    used += JSON.stringify(char).length - 2;
+    if (used > maxChars) break;
+    end += char.length;
+  }
+  return end;
+}
+
+function textPage(content: string, offset: number, pageChars: number) {
+  // Redact before paging, so a credential split across two pages is still caught.
+  const safe = safeBlackboardText(content);
+  const start = safeCutIndex(safe, offset);
+  const end = pageEnd(safe, start, pageChars);
+  return {
+    type: "text" as const,
+    text: safe.slice(start, end),
+    total_chars: safe.length,
+    ...(end < safe.length ? { next_offset: end } : {}),
+  };
+}
+
+function toViewEntry(
+  row: ScratchpadLikeEntry,
+  page: { offset: number; chars: number },
+): AgentBlackboardViewEntry | null {
+  if (
+    row.namespace === "system" ||
+    typeof row.agent_id !== "string" ||
+    !isBlackboardKind(row.kind) ||
+    typeof row.content !== "string" ||
+    typeof row.confidence !== "number" ||
+    !Number.isFinite(row.confidence) ||
+    typeof row.created_at !== "number" ||
+    !Number.isFinite(row.created_at)
+  ) {
+    return null;
+  }
+  const namespace = typeof row.namespace === "string" ? row.namespace : undefined;
+  const artifact =
+    row.content_type === ARTIFACT_REFERENCE_CONTENT_TYPE
+      ? parseArtifactReference(row.content)
+      : null;
+  return {
+    entry_id: String(row._id),
+    ref: blackboardRef(String(row.dag_id), namespace, String(row._id)),
+    ...(typeof row.node_id === "string" ? { node_id: row.node_id } : {}),
+    agent_id: row.agent_id,
+    kind: row.kind,
+    ...(namespace !== undefined ? { namespace } : {}),
+    confidence: Math.max(0, Math.min(1, row.confidence)),
+    created_at: row.created_at,
+    value: artifact ?? textPage(row.content, page.offset, page.chars),
+  };
+}
+
 export function selectAgentBlackboardEntries(args: {
   rows: ScratchpadLikeEntry[];
   namespace?: string;
   limit: number;
+  excerptChars?: number;
 }): AgentBlackboardViewEntry[] {
   const selected: AgentBlackboardViewEntry[] = [];
   for (const row of args.rows) {
     if (selected.length >= args.limit) break;
-    if (row.namespace === "system") continue;
     if (args.namespace && row.namespace !== args.namespace) continue;
-    if (
-      typeof row.agent_id !== "string" ||
-      typeof row.kind !== "string" ||
-      typeof row.content !== "string" ||
-      typeof row.confidence !== "number" ||
-      !Number.isFinite(row.confidence) ||
-      typeof row.created_at !== "number" ||
-      !Number.isFinite(row.created_at)
-    ) {
-      continue;
-    }
-    if (
-      ![
-        "observation",
-        "result",
-        "decision",
-        "question",
-        "proposal",
-        "critique",
-        "artifact",
-        "consensus",
-      ].includes(row.kind)
-    ) {
-      continue;
-    }
-    const artifact =
-      row.content_type === ARTIFACT_REFERENCE_CONTENT_TYPE
-        ? parseArtifactReference(row.content)
-        : null;
-    selected.push({
-      entry_id: String(row._id),
-      ...(typeof row.node_id === "string" ? { node_id: row.node_id } : {}),
-      agent_id: row.agent_id,
-      kind: row.kind as BlackboardKind,
-      ...(typeof row.namespace === "string" ? { namespace: row.namespace } : {}),
-      confidence: Math.max(0, Math.min(1, row.confidence)),
-      created_at: row.created_at,
-      value: artifact ?? {
-        type: "text",
-        text: safeBlackboardText(row.content).slice(0, AGENT_BLACKBOARD_MAX_TEXT_CHARS),
-      },
+    const entry = toViewEntry(row, {
+      offset: 0,
+      chars: args.excerptChars ?? AGENT_BLACKBOARD_MAX_TEXT_CHARS,
     });
+    if (entry) selected.push(entry);
   }
   return selected;
+}
+
+const TOOL_LIST_EXCERPT_CHARS = 500;
+const TOOL_LIST_MAX_CHARS = 7_500;
+
+/**
+ * The list an in-process agent sees through the tool harness, which clips a
+ * result at 8,000 characters. Short excerpts let more notes fit, and the notes
+ * that do not fit are counted instead of being cut mid-way.
+ */
+export function listEntriesForTool(args: {
+  rows: ScratchpadLikeEntry[];
+  namespace?: string;
+  limit: number;
+}): { entries: AgentBlackboardViewEntry[]; omitted_entries: number } {
+  const matching = selectAgentBlackboardEntries({
+    ...args,
+    excerptChars: TOOL_LIST_EXCERPT_CHARS,
+  });
+  const entries: AgentBlackboardViewEntry[] = [];
+  let used = 0;
+  for (const entry of matching) {
+    used += JSON.stringify(entry).length + 1;
+    if (used > TOOL_LIST_MAX_CHARS) break;
+    entries.push(entry);
+  }
+  return { entries, omitted_entries: matching.length - entries.length };
+}
+
+/** One page of a single note, or null when agents may not see it. */
+export function openAgentBlackboardEntry(
+  row: ScratchpadLikeEntry,
+  offset: number,
+): AgentBlackboardViewEntry | null {
+  return toViewEntry(row, { offset, chars: AGENT_BLACKBOARD_PAGE_CHARS });
 }

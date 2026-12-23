@@ -15,6 +15,51 @@ export type BlackboardKind = (typeof BLACKBOARD_KINDS)[number];
 export type BlackboardWriterRole = "worker" | "reviewer" | "control";
 export type BlackboardContentFormat = "text" | AgentFormat;
 
+/** The most text one blackboard note can store. */
+export const BLACKBOARD_MAX_CONTENT_CHARS = 16_000;
+
+/** Move a cut point back when it would split an emoji or other paired character. */
+export function safeCutIndex(content: string, index: number): number {
+  const before = content.charCodeAt(index - 1);
+  const after = content.charCodeAt(index);
+  const splitsPair =
+    before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+  return splitsPair ? index - 1 : index;
+}
+
+/**
+ * Cut a note that is too long to store, with a notice at its end so a reader
+ * never mistakes a partial result for a complete one. Returns null when the
+ * note fits. Cut JSON or TOON no longer parses, so the caller stores the
+ * result as plain text.
+ */
+export function cutOversizedNote(content: string): string | null {
+  if (content.length <= BLACKBOARD_MAX_CONTENT_CHARS) return null;
+  const notice = `\n[Arbor cut this note. The original had ${content.length} characters.]`;
+  const end = safeCutIndex(content, BLACKBOARD_MAX_CONTENT_CHARS - notice.length);
+  return content.slice(0, end) + notice;
+}
+
+/** The link agents use to name one note: bb://<dag>/<namespace>/<entry>. */
+export function blackboardRef(
+  dagId: string,
+  namespace: string | undefined,
+  entryId: string,
+): string {
+  return `bb://${dagId}/${namespace ?? "general"}/${entryId}`;
+}
+
+export function parseBlackboardRef(ref: string): {
+  dag_id: string;
+  entry_id: string;
+} {
+  const match = /^bb:\/\/([^/\s]+)\/(?:[^/\s]+\/)+([^/\s]+)$/.exec(ref.trim());
+  if (!match) {
+    throw new Error("ref must look like bb://<dag>/<namespace>/<entry>");
+  }
+  return { dag_id: match[1], entry_id: match[2] };
+}
+
 const NAMESPACE_RE = /^[a-z0-9][a-z0-9/_-]{0,63}$/;
 const CONTROL_NAMESPACES = new Set(["consensus", "system"]);
 

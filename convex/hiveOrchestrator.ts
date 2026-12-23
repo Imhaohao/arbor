@@ -34,7 +34,6 @@ const evaluateDagRef = makeFunctionReference<"action">(
 );
 
 const MAX_OUTPUT_CHARS = 50000;
-const MAX_SCRATCHPAD_CHARS = 8000;
 const ARTIFACT_REFERENCE_CONTENT_TYPE =
   "application/vnd.arbor.artifact-reference+json";
 
@@ -467,7 +466,7 @@ export const onNodeSettled = internalAction({
               media_type: mediaArtifact.mime_type,
               label: mediaArtifact.file_name,
             })
-          : truncatedOutput.slice(0, MAX_SCRATCHPAD_CHARS),
+          : truncatedOutput,
         content_format: mediaArtifact ? "json" : "text",
         content_type: mediaArtifact
           ? ARTIFACT_REFERENCE_CONTENT_TYPE
@@ -489,7 +488,7 @@ export const onNodeSettled = internalAction({
           agent_id: agentId ?? "unknown",
           kind: "result",
           namespace: "artifacts",
-          content: truncatedOutput.slice(0, MAX_SCRATCHPAD_CHARS),
+          content: truncatedOutput,
           content_format: "text",
           content_type: "text/plain",
           writer_did: didForAgent(agentId ?? "unknown"),

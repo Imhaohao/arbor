@@ -130,7 +130,8 @@ function run() {
   const pointers = assembleBlackboardPointers({
     dagId: "dag-1",
     format: "toon",
-    entries: [
+    related: [],
+    required: [
       {
         entry_id: "entry-1",
         namespace: "review",
@@ -146,6 +147,55 @@ function run() {
   });
   assert.match(pointers, /```toon/);
   assert.match(pointers, /bb:\/\/dag-1\/review\/entry-1/);
+
+  const note = (id: string, chars: number, created_at: number) => ({
+    entry_id: id,
+    namespace: "artifacts",
+    agent_id: "a",
+    kind: "result",
+    confidence: 1,
+    content: "x".repeat(chars),
+    created_at,
+  });
+  const readRows = (block: string) =>
+    JSON.parse(block.slice(block.indexOf("{"), block.lastIndexOf("}") + 1))
+      .entries as Array<{ ref: string; total_chars: number; excerpt: string }>;
+
+  // Old upstream results survive; newer recall notes are dropped instead.
+  const crowded = assembleBlackboardPointers({
+    dagId: "d",
+    format: "json",
+    required: [note("dep-1", 9_000, 1), note("dep-2", 9_000, 2)],
+    related: [1, 2, 3, 4, 5].map((n) => note(`recall-${n}`, 9_000, 10 + n)),
+  });
+  assert.ok(crowded.length <= 4_000);
+  const crowdedRows = readRows(crowded);
+  for (const id of ["dep-1", "dep-2"]) {
+    const row = crowdedRows.find((r) => r.ref.endsWith(id));
+    assert.ok(row && row.excerpt.length >= 500, `${id} kept`);
+    assert.equal(row.total_chars, 9_000);
+  }
+
+  // One upstream result uses the spare budget instead of stopping at 500.
+  const single = assembleBlackboardPointers({
+    dagId: "d",
+    format: "json",
+    required: [note("dep", 9_000, 1)],
+    related: [],
+  });
+  assert.ok(single.length <= 4_000);
+  assert.ok(readRows(single)[0].excerpt.length > 3_000);
+
+  // Many upstream results shrink before any is dropped.
+  const many = readRows(
+    assembleBlackboardPointers({
+      dagId: "d",
+      format: "json",
+      required: Array.from({ length: 8 }, (_, n) => note(`dep-${n}`, 9_000, n)),
+      related: [],
+    }),
+  );
+  assert.equal(many.length, 8);
 
   console.log("context-store tests passed");
 }

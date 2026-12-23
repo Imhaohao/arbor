@@ -100,12 +100,21 @@ export const ARBOR_WORKSPACE_TOOLS: readonly ArborWorkspaceToolDefinition[] = [
   {
     name: "blackboard_read",
     description:
-      "Read bounded shared blackboard entries visible to the current Hive node. The DAG and node scope are injected by Arbor.",
+      "Read shared blackboard entries visible to the current Hive node. Without ref, lists recent entries as short excerpts (omitted_entries counts any that did not fit). With ref (a bb:// link), opens that one note in full, a page at a time: while value.next_offset is present, read again with offset set to it. The DAG and node scope are injected by Arbor.",
     inputSchema: {
       type: "object",
       properties: {
         namespace: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 50 },
+        ref: {
+          type: "string",
+          description: "bb:// link of one note to open. Omit namespace and limit.",
+        },
+        offset: {
+          type: "integer",
+          minimum: 0,
+          description: "Character to start from. Only valid with ref.",
+        },
       },
       additionalProperties: false,
     },
