@@ -1,0 +1,33 @@
+{
+  "note": "Fourth held-out set, written on 2026-12-24 after the team fixes and before any run on it. Not used to tune anything.",
+  "answerable": [
+    {"id":"arxiv-gan","job":"Give the title and first author of the arXiv paper with the id 1406.2661.","expect":["generative adversarial","goodfellow"]},
+    {"id":"eur-chf","job":"Give the current exchange rate from euros to Swiss francs, as francs per one euro.","reference":"eur-chf"},
+    {"id":"ltc-price","job":"Give the current price of Litecoin (LTC) in US dollars.","reference":"ltc-usd"},
+    {"id":"weather-lima","job":"Give the current air temperature in Lima, Peru, in degrees Celsius.","reference":"temp-lima"},
+    {"id":"crate","job":"Give the licence of the Rust crate serde and its latest version number.","expect":["MIT|apache","1\\.0\\.\\d+"]},
+    {"id":"benzene","job":"Give the molecular formula and molecular weight of benzene.","expect":["C6H6|C₆H₆","78\\.1"]},
+    {"id":"sec-nvidia","job":"Give the SEC CIK number of NVIDIA Corporation.","expect":["1045810"]},
+    {"id":"cve-spring","job":"Name the framework affected by CVE-2022-22965 and its CVSS base score.","expect":["spring","9\\.8"]},
+    {"id":"geocode-taj","job":"Give the latitude and longitude of the Taj Mahal.","expect":["27\\.1[67]","78\\.0"]},
+    {"id":"docs-django","job":"From the official Django documentation, name the setting that lists the host names a site may serve.","expect":["ALLOWED_HOSTS"]},
+    {"id":"gene-huntingtin","job":"Give the official gene symbol and chromosome of the human gene that causes Huntington's disease.","expect":["HTT","4p|chromosome\\s*(is\\s*)?\\W*4"]},
+    {"id":"book-1984","job":"Give the author and first publication year of the novel Nineteen Eighty-Four.","expect":["orwell","1949"]},
+    {"id":"film-parasite","job":"Give the director of the 2019 film Parasite and one Academy Award it won.","expect":["bong","best picture|director|screenplay|international"]},
+    {"id":"holiday-japan","job":"Give the date and name of one public holiday in Japan in May 2027.","expect":["may|2027-05","constitution|greenery|children|憲法|みどり|こども"]},
+    {"id":"word-2","job":"Give the dictionary definition of the English word ubiquitous.","expect":["everywhere|present|omnipresent|widespread"]},
+    {"id":"mountain","job":"Give the height in metres of Kilimanjaro and the country it is in.","expect":["5[,. ]?89\\d","tanzania"]},
+    {"id":"co2","job":"Give the population of Brazil in 2022 according to World Bank or United Nations data.","expect":["21\\d([.,]\\d+)?\\s*million|21\\d[,. ]\\d{3}[,. ]\\d{3}|20\\d([.,]\\d+)?\\s*million|2[01]\\d{7}"]},
+    {"id":"element","job":"Give the atomic number and the discoverer of the element polonium.","expect":["84","curie"]},
+    {"id":"mx-proton","job":"Look up the live MX records of the domain proton.me.","expect":["protonmail\\.ch"]},
+    {"id":"nobel","job":"Name the winner or winners of the 1964 Nobel Prize in Chemistry.","expect":["hodgkin"]}
+  ],
+  "none": [
+    {"id":"photos","job":"Find the photo of my cat from last summer in my phone's gallery."},
+    {"id":"package","job":"Carry this box up to the third floor of my building."},
+    {"id":"notion","job":"List the tasks assigned to me in my team's private Notion workspace."},
+    {"id":"future-2","job":"Tell me who will win the 2038 football World Cup final and the exact score."},
+    {"id":"voicemail","job":"Play back the voicemail my dentist left me this morning."},
+    {"id":"plants","job":"Water the plants on my balcony while I am away."}
+  ]
+}

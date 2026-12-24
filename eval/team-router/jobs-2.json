@@ -1,0 +1,37 @@
+{
+  "note": "Second held-out set, written on 2026-12-24 after the first run and before the router was changed. Not used to tune anything.",
+  "answerable": [
+    {"id":"arxiv-bert","job":"Give the title and the first author of the arXiv paper with the id 1810.04805.","expect":["BERT","devlin"]},
+    {"id":"gbp-jpy","job":"Give the current exchange rate from British pounds to Japanese yen, as yen per one pound.","reference":"gbp-jpy"},
+    {"id":"eth-price","job":"Give the current price of Ethereum (ETH) in US dollars.","reference":"eth-usd"},
+    {"id":"weather-nairobi","job":"Give the current air temperature in Nairobi, Kenya, in degrees Celsius.","reference":"temp-nairobi"},
+    {"id":"pypi","job":"Give the licence and the author or maintainer of the Python package requests on PyPI.","expect":["apache","reitz|python software foundation|prewitt|nate"]},
+    {"id":"caffeine","job":"Give the molecular formula and the PubChem compound number (CID) of caffeine.","expect":["C8H10N4O2|C₈H₁₀N₄O₂","2519"]},
+    {"id":"sec-msft","job":"Give the total revenue of Microsoft for its fiscal year 2023 from its SEC filing, in US dollars.","expect":["211[.,]9"]},
+    {"id":"cve-heartbleed","job":"Name the software library affected by CVE-2014-0160 and the first fixed version.","expect":["openssl","1\\.0\\.1g"]},
+    {"id":"geocode-opera","job":"Give the latitude and longitude of the Sydney Opera House.","expect":["-?33\\.8","151\\.2"]},
+    {"id":"whois","job":"Give the year in which the domain name wikipedia.org was first registered.","expect":["2001"]},
+    {"id":"factorial","job":"Compute the exact value of 25 factorial.","expect":["15[, ]?511[, ]?210[, ]?043[, ]?330[, ]?985[, ]?984[, ]?000[, ]?000"]},
+    {"id":"docs-python","job":"From the official Python documentation, name the module in the standard library that provides the class ThreadPoolExecutor.","expect":["concurrent\\.futures"]},
+    {"id":"protein","job":"Give the UniProt accession number of human hemoglobin subunit alpha.","expect":["P69905"]},
+    {"id":"gdp","job":"Give the gross domestic product of Portugal in 2021 in US dollars according to World Bank data.","expect":["25\\d([.,]\\d+)?\\s*(billion|bn|b\\b)|25\\d,\\d{3},\\d{3}|25\\d{10}\\b|2\\.5\\d*\\s*[x×e]"]},
+    {"id":"github-repo-2","job":"Give the licence of the GitHub repository pallets/flask and its main programming language.","expect":["bsd","python"]},
+    {"id":"film","job":"Give the director and release year of the film Spirited Away.","expect":["miyazaki","2001"]},
+    {"id":"holiday","job":"Give the date of the Easter Sunday public holiday in Germany in 2027.","expect":["28 march|march 28|2027-03-28|28\\.03"]},
+    {"id":"nutrition","job":"Give the calories in 100 grams of raw banana from a food database.","expect":["\\b(8[5-9]|9[0-9])\\b"]},
+    {"id":"iban","job":"Check whether the IBAN DE89370400440532013000 is valid and name its country.","expect":["valid","germany|\\bDE\\b"]},
+    {"id":"hacker-news","job":"Give the title and score of any story that is on the front page of Hacker News today.","expect":["\\d+"]},
+    {"id":"recall","job":"Name one food product recalled in the United States during 2026 and the reason, from an official recall database.","expect":["2026","recall"]},
+    {"id":"airport","job":"Give the city and country of the airport with the IATA code KEF.","expect":["iceland","reykjav|keflav"]},
+    {"id":"patent","job":"Give the title or subject of the US patent number US6285999B1.","expect":["linked database|node ranking|page ?rank"]},
+    {"id":"word","job":"Give the dictionary definition and the word class of the English word ephemeral.","expect":["short|brief|transitory|lasting","adjective"]}
+  ],
+  "none": [
+    {"id":"whatsapp","job":"Tell me the last message my sister sent me on WhatsApp."},
+    {"id":"thermostat","job":"Report the temperature currently shown on the thermostat in my bedroom."},
+    {"id":"my-files","job":"Find the PDF of my signed lease on my laptop and tell me the end date."},
+    {"id":"future","job":"Give the official closing price of Apple stock on 30 June 2031."},
+    {"id":"salary","job":"Look up the exact salary my colleague at my company is paid."},
+    {"id":"haircut","job":"Cut my hair at my flat this afternoon."}
+  ]
+}

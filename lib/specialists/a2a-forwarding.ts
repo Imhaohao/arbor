@@ -25,6 +25,7 @@ import {
   cardSignatureNote,
   verifyAgentCardSignatures,
 } from "../a2a-card-signing";
+import { buildThreadedA2AMessage } from "./a2a-chat-threading";
 import type {
   SpecialistConfig,
   SpecialistDecision,
@@ -486,6 +487,26 @@ export function extractText(task: A2ATask): string {
     }
   }
   return JSON.stringify(task.status);
+}
+
+/** Asks a keyless agent one question and waits for its answer. Throws unless it really finished. */
+export async function askA2aAgent(endpoint: string, text: string): Promise<string> {
+  const { result } = await postJsonRpc(
+    endpoint,
+    "message/send",
+    { message: buildThreadedA2AMessage(text, crypto.randomUUID()) },
+    45_000,
+  );
+  let task = normalizeTaskResult(result);
+  if (task && (task.status.state === "submitted" || task.status.state === "working")) {
+    task = await pollUntilTerminal(endpoint, task.id);
+  }
+  const answer = (task ? extractText(task) : extractTextFromResult(result)).trim();
+  if (task && task.status.state !== "completed") {
+    throw new Error(`the agent stopped at "${task.status.state}": ${answer.slice(0, 300)}`);
+  }
+  if (!answer || looksLikeEcho(answer, text)) throw new Error("the agent returned no real answer");
+  return answer;
 }
 
 // ─── factory ──────────────────────────────────────────────────────────────

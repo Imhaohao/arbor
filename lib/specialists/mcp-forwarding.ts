@@ -20,7 +20,8 @@ import {
   flattenToolResult,
   type RemoteMcpTool,
 } from "../mcp-outbound";
-import { chatCompletionsTransport, parseJSONLoose } from "../openai";
+import { chatCompletion, type ChatMessage } from "../chat-completion";
+import { parseJSONLoose } from "../openai";
 import { buildTaskContext } from "../campaign-context";
 import {
   mcpToolOutcome,
@@ -55,35 +56,6 @@ const VICKREY_PRELUDE =
   "You are bidding in a Vickrey second-price sealed-bid auction. The price you actually pay if you win is set by the second-highest bid, so your dominant strategy is to bid your true cost. Bid honestly. The same applies to \"confidence\": it is scored against the judge's actual verdict with a proper scoring rule, and a rejected delivery slashes your reputation in proportion to the confidence you claimed, so state your true probability of acceptance — or decline, which never costs anything.";
 
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([
-    p,
-    new Promise<T>((_, rej) =>
-      setTimeout(() => rej(new Error(`timeout after ${ms}ms`)), ms),
-    ),
-  ]);
-}
-
-interface ChatMessage {
-  role: "system" | "user" | "assistant" | "tool";
-  content: string | null;
-  tool_calls?: Array<{
-    id: string;
-    type: "function";
-    function: { name: string; arguments: string };
-  }>;
-  tool_call_id?: string;
-}
-
-interface ChatChoice {
-  message: ChatMessage;
-  finish_reason?: string;
-}
-
-interface ChatResponse {
-  choices: ChatChoice[];
-}
-
 function resolveMcpHeaders(config: SpecialistConfig): Record<string, string> {
   const headers: Record<string, string> = {};
   for (const [header, envName] of Object.entries(config.mcp_header_env_vars ?? {})) {
@@ -105,42 +77,6 @@ function missingHeaderEnvVars(config: SpecialistConfig): string[] {
 
 function providerFromConfig(config: SpecialistConfig): string {
   return config.sponsor || config.agent_id;
-}
-
-async function chatCompletion(body: Record<string, unknown>, timeoutMs: number): Promise<ChatResponse> {
-  // Provider-aware: routes to whatever lane funds the "agent" purpose (Azure
-  // deployment, OpenRouter, or OpenAI direct) instead of hardcoding
-  // api.openai.com — the hardcode kept these specialists 429ing on the dead
-  // OpenAI account while the funded Azure lane sat idle.
-  const transport = chatCompletionsTransport("agent");
-  const sanitized: Record<string, unknown> = { ...body, model: transport.model };
-  // gpt-5.x rejects `reasoning_effort` together with `tools` on
-  // /chat/completions. Strip it when tools are present; keep it on plain
-  // calls where it prevents empty output. Azure deployments reject it always.
-  if (
-    (sanitized.tools && "reasoning_effort" in sanitized) ||
-    transport.provider === "azure-openai" ||
-    transport.provider === "foundry"
-  ) {
-    delete sanitized.reasoning_effort;
-  }
-  const res = await withTimeout(
-    fetch(transport.url, {
-      method: "POST",
-      headers: {
-        ...transport.headers,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(sanitized),
-    }),
-    timeoutMs,
-  );
-  if (!res.ok) {
-    throw new Error(
-      `${transport.provider} ${res.status}: ${(await res.text()).slice(0, 300)}`,
-    );
-  }
-  return (await res.json()) as ChatResponse;
 }
 
 interface BidLLMResponse {

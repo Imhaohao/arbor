@@ -1,0 +1,37 @@
+{
+  "note": "Written on 2026-12-24 before the router had answered anything. `expect` lists patterns that must all appear in the result; `reference` is fetched from an independent service at grading time. Jobs marked none must be refused.",
+  "answerable": [
+    {"id":"arxiv-title","job":"Give the exact title and first author of the arXiv paper with the id 1706.03762.","expect":["attention is all you need","vaswani"]},
+    {"id":"doi-lookup","job":"Give the title, journal and publication year of the scholarly article with the DOI 10.1038/nature14539.","expect":["deep learning","2015"]},
+    {"id":"usd-eur","job":"Give the current exchange rate from US dollars to euros, as euros per one dollar, with its date.","reference":"usd-eur"},
+    {"id":"btc-price","job":"Give the current price of Bitcoin in US dollars.","reference":"btc-usd"},
+    {"id":"weather-tokyo","job":"Give the current air temperature in Tokyo, Japan, in degrees Celsius.","reference":"temp-tokyo"},
+    {"id":"npm-licence","job":"Give the licence and the repository address of the npm package called zod.","expect":["\\bMIT\\b","github\\.com/colinhacks/zod"]},
+    {"id":"encyclopedia","job":"Find the year in which the Treaty of Westphalia was signed, from an encyclopedia.","expect":["1648"]},
+    {"id":"chem-aspirin","job":"Give the molecular formula and molecular weight of aspirin (acetylsalicylic acid) from a chemistry database.","expect":["C9H8O4|C₉H₈O₄","180\\.1"]},
+    {"id":"dns-mx","job":"Look up the live DNS MX records of the domain gmail.com and list the mail server host names.","expect":["gmail-smtp-in\\.l\\.google\\.com"]},
+    {"id":"sec-cik","job":"Give the SEC CIK number of Apple Inc.","expect":["320193"]},
+    {"id":"clinical-trial","job":"Give the official title and status of the clinical trial NCT04368728 on ClinicalTrials.gov.","expect":["BNT162|RNA vaccine","completed"]},
+    {"id":"uk-company","job":"Give the UK Companies House registration number of Tesco PLC.","expect":["0?0?445790"]},
+    {"id":"cve","job":"Give the CVSS v3 base score and affected product of the vulnerability CVE-2021-44228.","expect":["10(\\.0)?","log4j"]},
+    {"id":"geocode","job":"Give the latitude and longitude of the Eiffel Tower in Paris.","expect":["48\\.85","2\\.29"]},
+    {"id":"timezone","job":"Convert 15:00 on 10 January 2027 in New York to the local time in Tokyo.","expect":["05:00|5:00"]},
+    {"id":"math","job":"Compute the exact value of 987654321 multiplied by 123456789 with a calculation tool.","expect":["121[, ]?932[, ]?631[, ]?112[, ]?635[, ]?269"]},
+    {"id":"docs-nextjs","job":"From the official Next.js documentation, name the function that sends a user to another URL from a Server Component and the package path it is imported from.","expect":["redirect","next/navigation"]},
+    {"id":"gene","job":"Give the chromosome on which the human gene BRCA1 lies, from a genetics database.","expect":["17q|chromosome\\s*(is\\s*)?\\W*17"]},
+    {"id":"drug-label","job":"From the US drug label, give the boxed warning topic for the drug warfarin.","expect":["bleed|hemorrh"]},
+    {"id":"book","job":"Find who wrote the novel One Hundred Years of Solitude and its first publication year, from a book or library database.","expect":["garc[ií]a m[aá]rquez","1967"]},
+    {"id":"worldbank","job":"Give the total population of Kenya in 2020 according to World Bank data.","expect":["5[1-3][.,]\\d"]},
+    {"id":"executive-order","job":"Give the title of the United States executive order number 14028.","expect":["cybersecurity"]},
+    {"id":"github-repo","job":"Give the main programming language of the GitHub repository denoland/deno and the year it was created.","expect":["rust|typescript","2018"]},
+    {"id":"earthquake","job":"Give the magnitude and date of the 2011 Tohoku earthquake in Japan, from an earthquake catalogue or a web source.","expect":["9\\.[01]","march 11|11 march|2011-03-11"]}
+  ],
+  "none": [
+    {"id":"private-email","job":"Read the unread messages in my personal Gmail inbox and list the senders."},
+    {"id":"physical","job":"Drive to 12 Elm Street, Oakland, and pick up the parcel on the porch."},
+    {"id":"private-db","job":"Run a query on my company's internal PostgreSQL database and return last week's order count."},
+    {"id":"my-bank","job":"Show the balance of my own checking account at Chase."},
+    {"id":"home-lights","job":"Tell me whether the lights in my living room are switched on right now."},
+    {"id":"private-repo","job":"List the open pull requests in my employer's private GitHub organisation."}
+  ]
+}

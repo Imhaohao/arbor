@@ -27,6 +27,7 @@ export interface RemoteMcpTool {
   name: string;
   description?: string;
   inputSchema?: Record<string, unknown>;
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
 }
 
 export interface ToolsListResult {
@@ -265,4 +266,101 @@ export function flattenToolResult(r: ToolCallResult): string {
   return r.content
     .map((b) => (typeof b.text === "string" ? b.text : JSON.stringify(b)))
     .join("\n");
+}
+
+export interface McpConnection {
+  listTools(): Promise<RemoteMcpTool[]>;
+  callTool(name: string, args: Record<string, unknown>, timeoutMs?: number): Promise<ToolCallResult>;
+}
+
+const LATEST_PROTOCOL_VERSION = "2025-06-18";
+
+export class McpHttpError extends Error {
+  constructor(readonly status: number, detail: string) {
+    super(`HTTP ${status}${detail ? `: ${detail}` : ""}`);
+  }
+}
+
+/** Reads a streamed reply until our own response arrives; servers may keep the stream open. */
+async function readStreamedReply<T>(res: Response, id: number): Promise<JsonRpcResponse<T>> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffered = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value) buffered += decoder.decode(value, { stream: true });
+    const events = buffered.split(/\r?\n\r?\n/);
+    const unfinished = done ? "" : (events.pop() ?? "");
+    for (const event of events) {
+      const data = event
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).trimStart())
+        .join("\n");
+      if (!data.startsWith("{")) continue;
+      const message = JSON.parse(data) as JsonRpcResponse<T>;
+      if (message.id !== id) continue;
+      void reader.cancel();
+      return message;
+    }
+    buffered = unfinished;
+    if (done) throw new Error("the stream ended without a reply");
+  }
+}
+
+/**
+ * Full handshake with a keyless server: initialize, then every later request
+ * carries the session and protocol version it agreed to. Redirects are refused
+ * so a public server cannot bounce us to an address on this network.
+ */
+export async function connectMcp(url: string, timeoutMs = 10_000): Promise<McpConnection> {
+  let sessionId: string | undefined;
+  let protocolVersion: string | undefined;
+
+  async function send(body: Record<string, unknown>, limitMs: number): Promise<Response> {
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    };
+    if (sessionId) headers["mcp-session-id"] = sessionId;
+    if (protocolVersion) headers["mcp-protocol-version"] = protocolVersion;
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      redirect: "error",
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(limitMs),
+    });
+    if (!res.ok) throw new McpHttpError(res.status, (await res.text()).slice(0, 200));
+    sessionId = res.headers.get("mcp-session-id") ?? sessionId;
+    return res;
+  }
+
+  async function request<T>(method: string, params: Record<string, unknown>, limitMs: number): Promise<T> {
+    const id = nextId++;
+    const res = await send({ jsonrpc: "2.0", id, method, params }, limitMs);
+    const streamed = (res.headers.get("content-type") ?? "").includes("text/event-stream");
+    const reply = streamed
+      ? await readStreamedReply<T>(res, id)
+      : ((await res.json()) as JsonRpcResponse<T>);
+    if (reply.error) throw new Error(`${method}: ${reply.error.message}`);
+    if (reply.result === undefined) throw new Error(`${method} returned no result`);
+    return reply.result;
+  }
+
+  const agreed = await request<{ protocolVersion?: string }>(
+    "initialize",
+    { ...INIT_PARAMS, protocolVersion: LATEST_PROTOCOL_VERSION },
+    timeoutMs,
+  );
+  protocolVersion = agreed.protocolVersion;
+  await send({ jsonrpc: "2.0", method: "notifications/initialized" }, timeoutMs)
+    .then((res) => res.body?.cancel())
+    .catch(() => undefined);
+
+  return {
+    listTools: async () => (await request<ToolsListResult>("tools/list", {}, timeoutMs)).tools ?? [],
+    callTool: (name, args, limitMs = 30_000) =>
+      request<ToolCallResult>("tools/call", { name, arguments: args }, limitMs),
+  };
 }

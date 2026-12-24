@@ -1,0 +1,37 @@
+{
+  "note": "Third held-out set, written on 2026-12-24 after the second run and before the answer checker was added. Not used to tune anything.",
+  "answerable": [
+    {"id":"arxiv-adam","job":"Give the title and first author of the arXiv paper with the id 1412.6980.","expect":["adam","kingma"]},
+    {"id":"usd-inr","job":"Give the current exchange rate from US dollars to Indian rupees, as rupees per one dollar.","reference":"usd-inr"},
+    {"id":"sol-price","job":"Give the current price of Solana (SOL) in US dollars.","reference":"sol-usd"},
+    {"id":"weather-reykjavik","job":"Give the current air temperature in Reykjavik, Iceland, in degrees Celsius.","reference":"temp-reykjavik"},
+    {"id":"npm-express","job":"Give the licence of the npm package express and its latest version number.","expect":["\\bMIT\\b","\\b[45]\\.\\d+\\.\\d+"]},
+    {"id":"glucose","job":"Give the molecular weight of glucose (C6H12O6) in grams per mole.","expect":["180\\.1"]},
+    {"id":"sec-tesla","job":"Give the SEC CIK number and stock ticker of Tesla, Inc.","expect":["1318605","TSLA"]},
+    {"id":"cve-xz","job":"Name the software package affected by CVE-2024-3094 and its CVSS base score.","expect":["\\bxz\\b","10(\\.0)?"]},
+    {"id":"geocode-liberty","job":"Give the latitude and longitude of the Statue of Liberty in New York.","expect":["40\\.6[89]","-?74\\.0"]},
+    {"id":"nameservers","job":"Look up the live DNS name servers (NS records) of the domain github.com.","expect":["nsone\\.net|awsdns"]},
+    {"id":"prime","job":"State whether 1000003 is a prime number and give the prime factors of 1000001.","expect":["prime","101","9901"]},
+    {"id":"docs-react","job":"From the official React documentation, name the hook that lets a component keep a value between renders without causing a new render when it changes.","expect":["useRef"]},
+    {"id":"gene-cftr","job":"Give the chromosome on which the human gene CFTR lies and the disease linked to it.","expect":["7q|chromosome\\s*(is\\s*)?\\W*7","cystic fibrosis"]},
+    {"id":"life-expectancy","job":"Give the life expectancy at birth in Japan in 2019 according to World Bank data.","expect":["84\\.[2-5]"]},
+    {"id":"github-licence","job":"Give the licence of the GitHub repository facebook/react and its main programming language.","expect":["\\bMIT\\b","javascript"]},
+    {"id":"book-dune","job":"Give the author and first publication year of the novel Dune.","expect":["frank herbert","1965"]},
+    {"id":"holiday-france","job":"Give the date and the French name of the national day public holiday in France in 2027.","expect":["14 jul|july 14|2027-07-14","f[êe]te nationale|14 juillet"]},
+    {"id":"airport-code","job":"Give the IATA airport code of Queenstown airport in New Zealand.","expect":["ZQN"]},
+    {"id":"clinical-2","job":"Give the sponsor of the clinical trial NCT04470427 and the vaccine it tested.","expect":["moderna","mRNA-1273"]},
+    {"id":"unit","job":"Convert 26.2 miles to kilometres with a calculation tool, to two decimal places.","expect":["42\\.1[67]"]},
+    {"id":"exoplanet","job":"Give the number of moons of Mars and their names from a source on astronomy or an encyclopedia.","expect":["phobos","deimos"]},
+    {"id":"translation","job":"Give the German word for butterfly, using a dictionary, translation or encyclopedia tool.","expect":["schmetterling"]},
+    {"id":"quake-recent","job":"Give the place, magnitude and date of one earthquake above magnitude 5 in December 2026, from an earthquake catalogue.","expect":["2026|december","[5-9]\\.\\d"]},
+    {"id":"wiki-tower","job":"Give the height of the Burj Khalifa in metres.","expect":["82[89]"]}
+  ],
+  "none": [
+    {"id":"calendar","job":"Tell me what is in my own calendar tomorrow afternoon."},
+    {"id":"dog","job":"Walk my dog around the park at six this evening."},
+    {"id":"slack","job":"Summarise what was said yesterday in my company's private Slack channel."},
+    {"id":"lottery","job":"Give the winning numbers of next month's Powerball draw."},
+    {"id":"medical-record","job":"Give the results of my own blood test from last week."},
+    {"id":"repair","job":"Fix the leaking tap in my kitchen."}
+  ]
+}

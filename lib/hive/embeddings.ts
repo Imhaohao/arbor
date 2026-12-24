@@ -127,23 +127,28 @@ export function embeddingBackend(): "azure" | "openai" | "local-hash" {
   return "local-hash";
 }
 
-export async function embedTexts(texts: string[]): Promise<number[][]> {
+/**
+ * Never swaps to another embedder on failure, for callers that compare new
+ * vectors with stored ones: vectors from different embedders are not comparable.
+ */
+export async function embedTextsWith(
+  backend: ReturnType<typeof embeddingBackend>,
+  texts: string[],
+): Promise<number[][]> {
   const inputs = texts.map((t) => t.trim().slice(0, 8000));
-  const backend = embeddingBackend();
-  if (backend === "azure") {
-    try {
-      return await azureEmbed(inputs);
-    } catch (err) {
-      console.warn(`embedTexts: azure failed, falling back to local-hash: ${(err as Error).message}`);
-    }
-  } else if (backend === "openai") {
-    try {
-      return await openAIEmbed(inputs);
-    } catch (err) {
-      console.warn(`embedTexts: openai failed, falling back to local-hash: ${(err as Error).message}`);
-    }
-  }
+  if (backend === "azure") return azureEmbed(inputs);
+  if (backend === "openai") return openAIEmbed(inputs);
   return inputs.map(localEmbed);
+}
+
+export async function embedTexts(texts: string[]): Promise<number[][]> {
+  const backend = embeddingBackend();
+  try {
+    return await embedTextsWith(backend, texts);
+  } catch (err) {
+    console.warn(`embedTexts: ${backend} failed, falling back to local-hash: ${(err as Error).message}`);
+    return embedTextsWith("local-hash", texts);
+  }
 }
 
 export async function embedText(text: string): Promise<number[]> {
