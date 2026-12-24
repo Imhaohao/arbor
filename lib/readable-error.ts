@@ -1,10 +1,14 @@
+import { ConvexError } from "convex/values";
+
 /**
  * Convex wraps a server-side throw for the client as
  *   [CONVEX A(intake:approveAndPost)] [Request ID: 08f8…] Server Error
  *   Uncaught Error: <message> at handler (../convex/tasks.ts:99:10) … Called by client
  * Only <message> is meant for a person; the rest is transport and stack.
+ * Production redacts <message> too, except the data of a ConvexError.
  */
 export function readableError(error: unknown): string {
+  if (error instanceof ConvexError && typeof error.data === "string") return error.data;
   const raw = error instanceof Error ? error.message : String(error);
   const message = withProviderMessage(raw)
     .replace(/\[CONVEX [^\]]*\]|\[Request ID: [^\]]*\]/g, " ")

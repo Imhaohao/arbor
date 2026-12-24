@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { ConvexError } from "convex/values";
 import { readableError } from "./readable-error";
 
 // Verbatim from the landing page on 2026-10-13: a visitor posting a task saw
@@ -38,5 +39,10 @@ assert.equal(readableError("expected {n} items"), "expected {n} items");
 // Plain messages and non-Errors pass through.
 assert.equal(readableError(new Error("Final brief cannot be empty.")), "Final brief cannot be empty.");
 assert.equal(readableError("timeout"), "timeout");
+
+// Production sends a ConvexError's text only as data; the message is redacted.
+const refusal = new ConvexError('agent_id "stripe-payments" already exists');
+refusal.message = "[Request ID: 8916943906368082] Server Error";
+assert.equal(readableError(refusal), 'agent_id "stripe-payments" already exists');
 
 console.log("readable-error tests passed");

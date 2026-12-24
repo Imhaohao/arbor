@@ -10,6 +10,7 @@
  * for tool discovery and invocation.
  */
 
+import { readableError } from "@/lib/readable-error";
 import { NextRequest, NextResponse } from "next/server";
 import { TOOLS, dispatchTool } from "@/lib/mcp-tools";
 import { CORS_HEADERS, corsPreflight } from "@/lib/http";
@@ -81,7 +82,7 @@ async function handle(msg: JsonRpcRequest): Promise<JsonRpcEnvelope | null> {
           isError: false,
         });
       } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
+        const message = readableError(e);
         return ok(id, {
           content: [{ type: "text", text: `tool error: ${message}` }],
           isError: true,

@@ -2,6 +2,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { NextRequest } from "next/server";
 import { api } from "@/convex/_generated/api";
 import { corsPreflight, jsonError, jsonOk } from "@/lib/http";
+import { readableError } from "@/lib/readable-error";
 import type { HiveAgentRegistration } from "@/lib/hive/registry-core";
 
 export const runtime = "nodejs";
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest) {
     );
     return jsonOk(result, 201);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = readableError(err);
     if (/already exists|collides with a sponsor/.test(message)) {
       return jsonError(message, 409);
     }
