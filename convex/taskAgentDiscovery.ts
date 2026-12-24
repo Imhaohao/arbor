@@ -110,7 +110,7 @@ export const discoverForPostedTask = internalAction({
       }
 
       const persisted = await ctx.runMutation(
-        api.discoveredSpecialists.upsert,
+        internal.discoveredSpecialists._upsert,
         discoveryPersistArgs(result, task.prompt),
       );
       registerDiscoveredSpecialist(result.specialist);

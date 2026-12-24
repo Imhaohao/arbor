@@ -72,7 +72,7 @@ def deploy():
     return url.group(0)
 
 
-def copy_env(bridge_secret):
+def copy_env(bridge_secret, admin_token):
     dev = {}
     for line in run(["npx", "convex", "env", "list"], capture=True).splitlines():
         if "=" in line:
@@ -89,6 +89,7 @@ def copy_env(bridge_secret):
         "ARBOR_LOOPBACK_BASE": SITE,
         "ARBOR_REQUIRE_AUTH": "true",
         "ARBOR_ADMIN_EMAILS": ADMIN_EMAILS,
+        "ARBOR_ADMIN_TOKEN": admin_token,
         "ARBOR_GOLDEN_AUDIT_ENABLED": "false",
         "CLERK_JWT_ISSUER_DOMAIN": CLERK_ISSUER,
         "ARBOR_STRIPE_CONVEX_BRIDGE_SECRET": bridge_secret,
@@ -130,6 +131,7 @@ def main():
     if not stripe_key.startswith("sk_test_"):
         sys.exit("FAILED: expected a Stripe TEST secret key in .env.local for the first run")
     bridge_secret = secrets.token_urlsafe(32)
+    admin_token = secrets.token_urlsafe(32)
 
     print("1/6 deploying Convex functions to production")
     # auth.config.ts reads this var, so a fresh deployment rejects the first push without it.
@@ -137,7 +139,7 @@ def main():
     convex_url = deploy()
     print(f"  production Convex: {convex_url}")
     print("2/6 copying env to production")
-    copy_env(bridge_secret)
+    copy_env(bridge_secret, admin_token)
     run(["npx", "convex", "env", "set", "--prod", "STRIPE_SECRET_KEY", stripe_key], capture=True)
     print("3/6 redeploying so Clerk auth is active")
     deploy()
@@ -150,6 +152,7 @@ def main():
         "CLERK_SECRET_KEY": local["CLERK_SECRET_KEY"],
         "ARBOR_REQUIRE_AUTH": "true",
         "ARBOR_ADMIN_EMAILS": ADMIN_EMAILS,
+        "ARBOR_ADMIN_TOKEN": admin_token,
         "ARBOR_PUBLIC_DEMO_MODE": "false",
         "ARBOR_PAYMENTS_MODE": "stripe_checkout",
         "STRIPE_SECRET_KEY": stripe_key,

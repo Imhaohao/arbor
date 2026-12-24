@@ -121,7 +121,7 @@ if (apply && open.length) {
     if (!rec) continue;
     const { a2a_api_key_env, ...rest } = rec; // drop the env requirement
     try {
-      await client.mutation(upsert, { ...rest, a2a_auth_mode: "none" });
+      await client.mutation(upsert, { ...rest, a2a_auth_mode: "none", admin_token: process.env.ARBOR_ADMIN_TOKEN });
       flipped++;
     } catch (e) {
       console.error(`  flip FAIL ${r.agent_id}: ${String(e).slice(0, 120)}`);

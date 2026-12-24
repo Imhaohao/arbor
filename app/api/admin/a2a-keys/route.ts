@@ -12,6 +12,7 @@ import { NextRequest } from "next/server";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
 import { jsonOk, corsPreflight } from "@/lib/http";
+import { adminToken } from "@/lib/admin-token";
 import { adminOnly } from "@/lib/auth-server";
 
 export const runtime = "nodejs";
@@ -24,7 +25,9 @@ function convex() {
 }
 
 async function handleGet() {
-  const keys = await convex().query(api.a2aOutboundKeys.listMasked, {});
+  const keys = await convex().query(api.a2aOutboundKeys.listMasked, {
+    admin_token: adminToken(),
+  });
   return jsonOk({ keys });
 }
 
@@ -40,6 +43,7 @@ async function handlePost(req: NextRequest) {
     return jsonOk({ ok: false, error: "agent_id and api_key are required" }, 400);
   }
   const res = await convex().mutation(api.a2aOutboundKeys.setKey, {
+    admin_token: adminToken(),
     agent_id,
     api_key: api_key.trim(),
     header_name,
@@ -59,6 +63,7 @@ async function handleDelete(req: NextRequest) {
     return jsonOk({ ok: false, error: "agent_id is required" }, 400);
   }
   const res = await convex().mutation(api.a2aOutboundKeys.removeKey, {
+    admin_token: adminToken(),
     agent_id: body.agent_id,
   });
   return jsonOk({ ok: true, ...res });

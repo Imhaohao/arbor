@@ -59,23 +59,25 @@ describe("public demo Convex safety boundary", () => {
           bid_window_closes_at: Date.now() + 30_000,
         }),
       );
+      const admin_token = "any";
       const disabled = /A2A outbound key access is disabled in public demo mode/;
 
-      await expect(t.query(api.a2aOutboundKeys.listMasked, {})).rejects.toThrow(
+      await expect(t.query(api.a2aOutboundKeys.listMasked, { admin_token })).rejects.toThrow(
         disabled,
       );
       await expect(
-        t.query(api.a2aOutboundKeys.getForAgent, { agent_id: "agent:test" }),
+        t.query(api.a2aOutboundKeys.getForAgent, { admin_token, agent_id: "agent:test" }),
       ).rejects.toThrow(disabled);
       await expect(
         t.mutation(api.a2aOutboundKeys.setKey, {
+          admin_token,
           agent_id: "agent:test",
           api_key: "secret",
           source: "test",
         }),
       ).rejects.toThrow(disabled);
       await expect(
-        t.mutation(api.a2aOutboundKeys.removeKey, { agent_id: "agent:test" }),
+        t.mutation(api.a2aOutboundKeys.removeKey, { admin_token, agent_id: "agent:test" }),
       ).rejects.toThrow(disabled);
       await expect(
         t.query(internal.a2aOutboundKeys._getAll, {}),

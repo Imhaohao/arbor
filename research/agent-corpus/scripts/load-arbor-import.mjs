@@ -12,7 +12,8 @@
  *   node scripts/load-arbor-import.mjs --reset    # forget ledger, reload all
  *   node scripts/load-arbor-import.mjs --limit 20 # load only N this run
  *
- * Env: reads NEXT_PUBLIC_CONVEX_URL from process.env or ../../.env.local
+ * Env: reads NEXT_PUBLIC_CONVEX_URL from process.env or ../../.env.local, and
+ * ARBOR_ADMIN_TOKEN from process.env
  */
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { ConvexHttpClient } from "convex/browser";
@@ -66,7 +67,7 @@ let loaded = 0, failed = 0;
 for (const rec of pending) {
   if (loaded >= limit) break;
   try {
-    const res = await client.mutation(upsert, rec);
+    const res = await client.mutation(upsert, { ...rec, admin_token: process.env.ARBOR_ADMIN_TOKEN });
     ledger.done[rec.agent_id] = { at: new Date().toISOString(), updated: res?.updated === true };
     delete ledger.failed[rec.agent_id];
     loaded++;

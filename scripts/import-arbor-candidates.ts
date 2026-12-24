@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
+import { adminToken } from "../lib/admin-token";
 
 const SOURCE_PATH = join(
   process.cwd(),
@@ -191,7 +192,10 @@ async function upsertWithRetry(
   let lastError: unknown;
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
     try {
-      return await client.mutation(api.discoveredSpecialists.upsert, candidate);
+      return await client.mutation(api.discoveredSpecialists.upsert, {
+        ...candidate,
+        admin_token: adminToken(),
+      });
     } catch (error) {
       lastError = error;
       if (attempt < RETRY_DELAYS_MS.length) {

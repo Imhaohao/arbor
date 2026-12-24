@@ -1,6 +1,6 @@
 "use node";
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -21,7 +21,10 @@ import {
 import { smoothedRate } from "../lib/hive/probe-success-core";
 import { discoverTools } from "../lib/mcp-outbound";
 import { openrouterEnabled } from "../lib/openai";
+import { MCP_CATALOG } from "../lib/specialists/catalog";
 import { isCuratedOpenRouterSpecialist } from "../lib/specialists/openrouter-roster";
+import { getSpecialists } from "../lib/specialists/registry";
+import { requireOperator } from "./operatorAccess";
 import {
   rankAgents4D,
   type ReputationDimensions,
@@ -184,8 +187,40 @@ const registerArgs = {
   fetch_tools: v.optional(v.boolean()),
 };
 
+// These name Arbor's own secrets or spend on Arbor's own model account.
+const OPERATOR_ONLY_FIELDS = [
+  "tier",
+  "openrouter_model_id",
+  "openrouter_api_key_env",
+  "mcp_api_key_env",
+  "a2a_api_key_env",
+] as const;
+
+const BUILT_IN_AGENT_IDS = new Set(
+  [...getSpecialists("openrouter"), ...MCP_CATALOG].map((agent) => agent.agent_id),
+);
+
+/**
+ * Self-registration is open to anyone, so it may only add a new agent. Without
+ * these limits a stranger could redirect a listed agent's work, or name one of
+ * Arbor's secrets and have it sent to their own address.
+ */
+function assertOpenRegistration(
+  args: { agent_id: string } & Partial<
+    Record<(typeof OPERATOR_ONLY_FIELDS)[number], string>
+  >,
+): void {
+  const reserved = OPERATOR_ONLY_FIELDS.filter((field) => args[field] !== undefined);
+  if (reserved.length > 0) {
+    throw new ConvexError(`Only an Arbor operator can set ${reserved.join(", ")}`);
+  }
+  if (BUILT_IN_AGENT_IDS.has(args.agent_id)) {
+    throw new ConvexError(`agent_id "${args.agent_id}" already exists`);
+  }
+}
+
 export const registerAgent = action({
-  args: registerArgs,
+  args: { ...registerArgs, admin_token: v.optional(v.string()) },
   handler: async (
     ctx,
     args,
@@ -195,6 +230,9 @@ export const registerAgent = action({
     eval_status: "pending" | "passed" | "failed";
     embedding_model: string;
   }> => {
+    const isOperator = args.admin_token !== undefined;
+    if (args.admin_token !== undefined) requireOperator(args.admin_token);
+    else assertOpenRegistration(args);
     validateAgentId(args.agent_id);
     if (args.capabilities.length === 0) {
       throw new Error("capabilities must include at least one entry");
@@ -260,10 +298,12 @@ export const registerAgent = action({
     if (args.openrouter_api_key_env) {
       upsertOptionalArgs.openrouter_api_key_env = args.openrouter_api_key_env;
     }
-    await ctx.runMutation(api.discoveredSpecialists.upsert, {
-      ...upsertArgs,
-      ...upsertOptionalArgs,
-    });
+    await ctx.runMutation(
+      isOperator
+        ? internal.discoveredSpecialists._upsert
+        : internal.discoveredSpecialists._create,
+      { ...upsertArgs, ...upsertOptionalArgs },
+    );
 
     await ctx.runMutation(internal.hiveRegistryData._patchRegistrationMetadata, {
       agent_id: args.agent_id,

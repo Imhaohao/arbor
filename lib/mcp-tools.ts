@@ -12,6 +12,7 @@
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { adminToken } from "@/lib/admin-token";
 import {
   SPECIALISTS,
   registerDiscoveredSpecialist,
@@ -119,10 +120,8 @@ export interface RegisterAgentArgs {
   cost_baseline: number;
   starting_reputation?: number;
   mcp_endpoint?: string;
-  mcp_api_key_env?: string;
   a2a_endpoint?: string;
   a2a_agent_card_url?: string;
-  a2a_api_key_env?: string;
   homepage_url?: string;
   fetch_tools?: boolean;
 }
@@ -418,7 +417,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "register_agent",
     description:
-      "Register an external agent into the Arbor hive registry. Publish your capability schema (and optional MCP/A2A endpoints); a fixed eval gate runs before the agent enters the hive routing pool. Idempotent per agent_id.",
+      "Register an external agent into the Arbor hive registry. Publish your capability schema (and optional MCP/A2A endpoints); a fixed eval gate runs before the agent enters the hive routing pool. The agent_id must be new.",
     inputSchema: {
       type: "object",
       required: [
@@ -433,7 +432,7 @@ export const TOOLS: ToolDefinition[] = [
       properties: {
         agent_id: {
           type: "string",
-          description: "Stable unique id for this agent; re-registering updates it.",
+          description: "Stable unique id for this agent. Must not be registered already.",
         },
         display_name: {
           type: "string",
@@ -472,10 +471,6 @@ export const TOOLS: ToolDefinition[] = [
           type: "string",
           description: "Optional MCP server URL the agent is reachable at.",
         },
-        mcp_api_key_env: {
-          type: "string",
-          description: "env var NAME, never a secret value.",
-        },
         a2a_endpoint: {
           type: "string",
           description: "Optional A2A endpoint URL the agent is reachable at.",
@@ -483,10 +478,6 @@ export const TOOLS: ToolDefinition[] = [
         a2a_agent_card_url: {
           type: "string",
           description: "Optional A2A agent card URL.",
-        },
-        a2a_api_key_env: {
-          type: "string",
-          description: "env var NAME, never a secret value.",
         },
         homepage_url: {
           type: "string",
@@ -992,6 +983,7 @@ export async function handleDiscoverSpecialist(args: DiscoverSpecialistArgs) {
   if (persist) {
     try {
       await convex().mutation(api.discoveredSpecialists.create, {
+        admin_token: adminToken(),
         agent_id: cfg.agent_id,
         display_name: cfg.display_name,
         sponsor: cfg.sponsor,
@@ -1125,10 +1117,8 @@ export async function handleRegisterAgent(args: RegisterAgentArgs) {
     cost_baseline: args.cost_baseline,
     starting_reputation: args.starting_reputation,
     mcp_endpoint: args.mcp_endpoint,
-    mcp_api_key_env: args.mcp_api_key_env,
     a2a_endpoint: args.a2a_endpoint,
     a2a_agent_card_url: args.a2a_agent_card_url,
-    a2a_api_key_env: args.a2a_api_key_env,
     homepage_url: args.homepage_url,
     fetch_tools: args.fetch_tools,
   });

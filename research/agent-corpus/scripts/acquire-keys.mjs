@@ -68,7 +68,7 @@ for (const r of PROGRAMMATIC) {
     if (!key) { console.error(`  ${r.agent_id}: register returned no key`); continue; }
     console.error(`  ${r.agent_id}: acquired ${String(key).slice(0, 10)}...(${String(key).length} chars)`);
     if (apply) {
-      await client.mutation(setKey, { agent_id: r.agent_id, api_key: String(key), source: "auto_acquired" });
+      await client.mutation(setKey, { agent_id: r.agent_id, api_key: String(key), source: "auto_acquired", admin_token: process.env.ARBOR_ADMIN_TOKEN });
       console.error(`    -> stored in vault`);
     }
   } catch (e) {

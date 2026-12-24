@@ -47,7 +47,7 @@ describe("discovered specialist mirror adoption", () => {
     });
 
     await expect(
-      t.mutation(api.discoveredSpecialists.upsert, candidate),
+      t.mutation(internal.discoveredSpecialists._upsert, candidate),
     ).resolves.toMatchObject({
       agent_id: candidate.agent_id,
       updated: false,
@@ -81,7 +81,7 @@ describe("discovered specialist mirror adoption", () => {
     });
 
     await expect(
-      t.mutation(api.discoveredSpecialists.upsert, candidate),
+      t.mutation(internal.discoveredSpecialists._upsert, candidate),
     ).rejects.toThrow("collides with a sponsor");
   });
 
@@ -100,7 +100,7 @@ describe("discovered specialist mirror adoption", () => {
       discovery_source: "a2a" as const,
       a2a_endpoint: "https://example.test/a2a",
     };
-    await t.mutation(api.discoveredSpecialists.upsert, a2aCandidate);
+    await t.mutation(internal.discoveredSpecialists._upsert, a2aCandidate);
 
     await expect(
       t.mutation(internal.discoveredSpecialists._markA2aAuthNone, {

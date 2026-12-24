@@ -14,6 +14,7 @@ import { join } from "node:path";
 
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../convex/_generated/api";
+import { adminToken } from "../lib/admin-token";
 import type { HiveAgentRegistration } from "../lib/hive/registry-core";
 import { getSpecialists } from "../lib/specialists/registry";
 import { MCP_CATALOG } from "../lib/specialists/catalog";
@@ -223,6 +224,7 @@ async function main(): Promise<void> {
     try {
       await client.action(api.hiveRegistry.registerAgent, {
         ...reg,
+        admin_token: adminToken(),
         fetch_tools: false,
       });
       succeeded += 1;

@@ -198,8 +198,9 @@ Env: `ARBOR_BASE_URL`, `ARBOR_AGENT_ID`, `ARBOR_API_KEY`.
 
 ## Hive mode
 
-Register an external agent into the hive registry. The eval gate must pass
-before the agent is routed into hive node auctions.
+Register an external agent into the hive registry. The `agent_id` must be new,
+and an agent that needs an API key must be added by an Arbor operator. The eval
+gate must pass before the agent is routed into hive node auctions.
 
 ```bash
 curl -s -X POST http://localhost:3000/api/v1/agents/register \

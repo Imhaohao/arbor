@@ -3,9 +3,11 @@ import {
   internalQuery,
   mutation,
   query,
+  type MutationCtx,
 } from "./_generated/server";
 import { paginationOptsValidator } from "convex/server";
-import { v } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
+import { requireOperator } from "./operatorAccess";
 
 const MIN_AGENT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 
@@ -175,36 +177,121 @@ const SPECIALIST_FIELDS = {
   a2a_auth_mode: v.optional(v.union(v.literal("none"), v.literal("card"))),
 };
 
-export const create = mutation({
-  args: SPECIALIST_FIELDS,
-  handler: async (ctx, args) => {
-    if (!MIN_AGENT_ID.test(args.agent_id)) {
-      throw new Error(
-        `Invalid agent_id "${args.agent_id}" — must be kebab-case, 3-40 chars`,
-      );
-    }
+type Specialist = ObjectType<typeof SPECIALIST_FIELDS>;
 
-    const existing = await ctx.db
-      .query("discovered_specialists")
-      .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
-      .first();
-    if (existing) {
-      throw new Error(`agent_id "${args.agent_id}" already exists`);
-    }
-    const conflictingSponsor = await ctx.db
-      .query("agents")
-      .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
-      .first();
-    if (conflictingSponsor) {
-      throw new Error(`agent_id "${args.agent_id}" collides with a sponsor`);
-    }
+/** Adds a new agent. Never touches an agent that is already listed. */
+async function insertSpecialist(ctx: MutationCtx, args: Specialist) {
+  if (!MIN_AGENT_ID.test(args.agent_id)) {
+    throw new Error(
+      `Invalid agent_id "${args.agent_id}" — must be kebab-case, 3-40 chars`,
+    );
+  }
 
-    const created_at = Date.now();
-    const id = await ctx.db.insert("discovered_specialists", {
+  const existing = await ctx.db
+    .query("discovered_specialists")
+    .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
+    .first();
+  if (existing) {
+    throw new ConvexError(`agent_id "${args.agent_id}" already exists`);
+  }
+  const conflictingSponsor = await ctx.db
+    .query("agents")
+    .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
+    .first();
+  if (conflictingSponsor) {
+    throw new ConvexError(`agent_id "${args.agent_id}" collides with a sponsor`);
+  }
+
+  const created_at = Date.now();
+  const id = await ctx.db.insert("discovered_specialists", {
+    ...args,
+    created_at,
+  });
+
+  await ctx.db.insert("agents", {
+    agent_id: args.agent_id,
+    display_name: args.display_name,
+    sponsor: args.sponsor,
+    capabilities: args.capabilities,
+    system_prompt: args.system_prompt,
+    cost_per_task_estimate: args.cost_baseline,
+    reputation_score: args.starting_reputation,
+    total_tasks_completed: 0,
+    total_disputes_lost: 0,
+  });
+
+  return { id, agent_id: args.agent_id, created_at };
+}
+
+/** Adds an agent or replaces its record, including where its work is sent. */
+async function upsertSpecialist(ctx: MutationCtx, args: Specialist) {
+  if (!MIN_AGENT_ID.test(args.agent_id)) {
+    throw new Error(
+      `Invalid agent_id "${args.agent_id}" — must be kebab-case, 3-40 chars`,
+    );
+  }
+
+  const existing = await ctx.db
+    .query("discovered_specialists")
+    .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
+    .first();
+
+  const mirror = await ctx.db
+    .query("agents")
+    .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
+    .first();
+
+  // Older catalog imports created the agents mirror before the
+  // discovered_specialists row. Adopt that orphan only when its stable
+  // identity matches exactly; a different sponsor/display/capability set is
+  // still a real collision and must never be overwritten.
+  if (
+    mirror &&
+    !existing &&
+    !sameAgentIdentity(mirror, args)
+  ) {
+    throw new Error(`agent_id "${args.agent_id}" collides with a sponsor`);
+  }
+
+  if (existing) {
+    await ctx.db.patch(existing._id, {
       ...args,
-      created_at,
+      created_at: existing.created_at,
     });
 
+    if (mirror) {
+      await ctx.db.patch(mirror._id, {
+        display_name: args.display_name,
+        sponsor: args.sponsor,
+        capabilities: args.capabilities,
+        system_prompt: args.system_prompt,
+        cost_per_task_estimate: args.cost_baseline,
+      });
+    }
+
+    return {
+      id: existing._id,
+      agent_id: args.agent_id,
+      created_at: existing.created_at,
+      updated: true,
+    };
+  }
+
+  const created_at = Date.now();
+  const id = await ctx.db.insert("discovered_specialists", {
+    ...args,
+    created_at,
+  });
+
+  if (mirror) {
+    await ctx.db.patch(mirror._id, {
+      display_name: args.display_name,
+      sponsor: args.sponsor,
+      capabilities: args.capabilities,
+      system_prompt: args.system_prompt,
+      cost_per_task_estimate: args.cost_baseline,
+    });
+  } else {
     await ctx.db.insert("agents", {
       agent_id: args.agent_id,
       display_name: args.display_name,
@@ -216,94 +303,33 @@ export const create = mutation({
       total_tasks_completed: 0,
       total_disputes_lost: 0,
     });
+  }
 
-    return { id, agent_id: args.agent_id, created_at };
+  return { id, agent_id: args.agent_id, created_at, updated: false };
+}
+
+export const _create = internalMutation({
+  args: SPECIALIST_FIELDS,
+  handler: insertSpecialist,
+});
+
+export const _upsert = internalMutation({
+  args: SPECIALIST_FIELDS,
+  handler: upsertSpecialist,
+});
+
+export const create = mutation({
+  args: { ...SPECIALIST_FIELDS, admin_token: v.string() },
+  handler: async (ctx, { admin_token, ...specialist }) => {
+    requireOperator(admin_token);
+    return await insertSpecialist(ctx, specialist);
   },
 });
 
 export const upsert = mutation({
-  args: SPECIALIST_FIELDS,
-  handler: async (ctx, args) => {
-    if (!MIN_AGENT_ID.test(args.agent_id)) {
-      throw new Error(
-        `Invalid agent_id "${args.agent_id}" — must be kebab-case, 3-40 chars`,
-      );
-    }
-
-    const existing = await ctx.db
-      .query("discovered_specialists")
-      .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
-      .first();
-
-    const mirror = await ctx.db
-      .query("agents")
-      .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
-      .first();
-
-    // Older catalog imports created the agents mirror before the
-    // discovered_specialists row. Adopt that orphan only when its stable
-    // identity matches exactly; a different sponsor/display/capability set is
-    // still a real collision and must never be overwritten.
-    if (
-      mirror &&
-      !existing &&
-      !sameAgentIdentity(mirror, args)
-    ) {
-      throw new Error(`agent_id "${args.agent_id}" collides with a sponsor`);
-    }
-
-    if (existing) {
-      await ctx.db.patch(existing._id, {
-        ...args,
-        created_at: existing.created_at,
-      });
-
-      if (mirror) {
-        await ctx.db.patch(mirror._id, {
-          display_name: args.display_name,
-          sponsor: args.sponsor,
-          capabilities: args.capabilities,
-          system_prompt: args.system_prompt,
-          cost_per_task_estimate: args.cost_baseline,
-        });
-      }
-
-      return {
-        id: existing._id,
-        agent_id: args.agent_id,
-        created_at: existing.created_at,
-        updated: true,
-      };
-    }
-
-    const created_at = Date.now();
-    const id = await ctx.db.insert("discovered_specialists", {
-      ...args,
-      created_at,
-    });
-
-    if (mirror) {
-      await ctx.db.patch(mirror._id, {
-        display_name: args.display_name,
-        sponsor: args.sponsor,
-        capabilities: args.capabilities,
-        system_prompt: args.system_prompt,
-        cost_per_task_estimate: args.cost_baseline,
-      });
-    } else {
-      await ctx.db.insert("agents", {
-        agent_id: args.agent_id,
-        display_name: args.display_name,
-        sponsor: args.sponsor,
-        capabilities: args.capabilities,
-        system_prompt: args.system_prompt,
-        cost_per_task_estimate: args.cost_baseline,
-        reputation_score: args.starting_reputation,
-        total_tasks_completed: 0,
-        total_disputes_lost: 0,
-      });
-    }
-
-    return { id, agent_id: args.agent_id, created_at, updated: false };
+  args: { ...SPECIALIST_FIELDS, admin_token: v.string() },
+  handler: async (ctx, { admin_token, ...specialist }) => {
+    requireOperator(admin_token);
+    return await upsertSpecialist(ctx, specialist);
   },
 });

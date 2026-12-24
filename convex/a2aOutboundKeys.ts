@@ -1,6 +1,7 @@
 import { internalQuery, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { publicDemoMode } from "../lib/public-demo";
+import { requireOperator } from "./operatorAccess";
 
 function assertA2aKeyAccessEnabled(): void {
   if (publicDemoMode()) {
@@ -16,10 +17,14 @@ function assertA2aKeyAccessEnabled(): void {
  * attached at runtime (console paste or auto-acquisition) without redeploys.
  * Auth resolution hydrates process.env[a2a_api_key_env] from here when the
  * env var itself is unset — see app/api/admin/a2a-chat and auctions.solicitBids.
+ *
+ * Every public function here takes the operator token: the Next admin routes
+ * call over ConvexHttpClient and cannot reach internal functions.
  */
 
 export const setKey = mutation({
   args: {
+    admin_token: v.string(),
     agent_id: v.string(),
     api_key: v.string(),
     header_name: v.optional(v.string()),
@@ -27,6 +32,7 @@ export const setKey = mutation({
   },
   handler: async (ctx, args) => {
     assertA2aKeyAccessEnabled();
+    requireOperator(args.admin_token);
     if (!args.api_key.trim()) throw new Error("api_key must be non-empty");
     const now = Date.now();
     const existing = await ctx.db
@@ -55,9 +61,10 @@ export const setKey = mutation({
 });
 
 export const removeKey = mutation({
-  args: { agent_id: v.string() },
+  args: { admin_token: v.string(), agent_id: v.string() },
   handler: async (ctx, args) => {
     assertA2aKeyAccessEnabled();
+    requireOperator(args.admin_token);
     const existing = await ctx.db
       .query("a2a_outbound_keys")
       .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))
@@ -69,9 +76,10 @@ export const removeKey = mutation({
 
 /** Masked listing for UI — never returns the key material. */
 export const listMasked = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { admin_token: v.string() },
+  handler: async (ctx, args) => {
     assertA2aKeyAccessEnabled();
+    requireOperator(args.admin_token);
     const rows = await ctx.db.query("a2a_outbound_keys").collect();
     return rows.map((r) => ({
       agent_id: r.agent_id,
@@ -93,14 +101,9 @@ export const _getAll = internalQuery({
   },
 });
 
-/**
- * Public single-agent lookup used by the Next.js admin chat route, which
- * talks to Convex over ConvexHttpClient and cannot call internal queries.
- * Acceptable here: the admin console itself is the trusted dev surface, and
- * the row only unlocks calling a remote agent the deployment already lists.
- */
+/** One agent's raw key, for the Next admin chat route. */
 export const getForAgent = query({
-  args: { agent_id: v.string() },
+  args: { admin_token: v.string(), agent_id: v.string() },
   returns: v.union(
     v.object({
       agent_id: v.string(),
@@ -111,6 +114,7 @@ export const getForAgent = query({
   ),
   handler: async (ctx, args) => {
     assertA2aKeyAccessEnabled();
+    requireOperator(args.admin_token);
     const row = await ctx.db
       .query("a2a_outbound_keys")
       .withIndex("by_agent_id", (q) => q.eq("agent_id", args.agent_id))

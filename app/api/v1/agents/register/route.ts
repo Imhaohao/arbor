@@ -128,10 +128,8 @@ export async function POST(req: NextRequest) {
 
   for (const field of [
     "mcp_endpoint",
-    "mcp_api_key_env",
     "a2a_endpoint",
     "a2a_agent_card_url",
-    "a2a_api_key_env",
     "homepage_url",
   ] as const) {
     const value = optionalString(parsed, field);
@@ -146,6 +144,12 @@ export async function POST(req: NextRequest) {
     registration.fetch_tools = parsed.fetch_tools;
   }
 
+  for (const field of ["mcp_api_key_env", "a2a_api_key_env"] as const) {
+    if (parsed[field] !== undefined) {
+      return jsonError(`${field} can only be set by an Arbor operator`, 403);
+    }
+  }
+
   try {
     const result = await convex().action(
       api.hiveRegistry.registerAgent,
@@ -154,7 +158,7 @@ export async function POST(req: NextRequest) {
     return jsonOk(result, 201);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (message.includes("collides with a sponsor")) {
+    if (/already exists|collides with a sponsor/.test(message)) {
       return jsonError(message, 409);
     }
     return jsonError(message, 500);

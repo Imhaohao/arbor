@@ -5,6 +5,7 @@ import {
   mutation,
   query,
 } from "./_generated/server";
+import { constantTimeEqual } from "./operatorAccess";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertProviderJobTransition,
@@ -24,15 +25,6 @@ const statusValidator = v.union(
 
 const costValidator = v.object({ amount: v.number(), currency: v.string() });
 const MAX_TASK_JOBS = 100;
-
-function constantTimeEqual(left: string, right: string): boolean {
-  let diff = left.length ^ right.length;
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    diff |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
-  }
-  return diff === 0;
-}
 
 function assertServerKey(serverKey: string): void {
   const expected = process.env.ARBOR_INTERNAL_API_KEY?.trim();

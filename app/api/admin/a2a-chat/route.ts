@@ -30,6 +30,7 @@ import {
   describeA2ATaskSnapshot,
 } from "@/lib/specialists/a2a-chat-threading";
 import type { SpecialistConfig } from "@/lib/types";
+import { adminToken } from "@/lib/admin-token";
 import { adminOnly } from "@/lib/auth-server";
 
 export const runtime = "nodejs";
@@ -197,6 +198,7 @@ async function hydrateKeyFromVault(cfg: SpecialistConfig): Promise<void> {
   if (cfg.a2a_auth_mode === "none" || !envVar || process.env[envVar]) return;
   try {
     const vaultKey = (await convex().query(api.a2aOutboundKeys.getForAgent, {
+      admin_token: adminToken(),
       agent_id: cfg.agent_id,
     })) as { api_key: string } | null;
     if (vaultKey?.api_key) process.env[envVar] = vaultKey.api_key;
