@@ -55,6 +55,7 @@ import type * as intake from "../intake.js";
 import type * as lifecycle from "../lifecycle.js";
 import type * as mediaActions from "../mediaActions.js";
 import type * as mediaArtifacts from "../mediaArtifacts.js";
+import type * as operatorAccess from "../operatorAccess.js";
 import type * as payments from "../payments.js";
 import type * as planning from "../planning.js";
 import type * as productContext from "../productContext.js";
@@ -69,6 +70,7 @@ import type * as seed from "../seed.js";
 import type * as seedData from "../seedData.js";
 import type * as settlement from "../settlement.js";
 import type * as settlementData from "../settlementData.js";
+import type * as stripeMoney from "../stripeMoney.js";
 import type * as stripePayouts from "../stripePayouts.js";
 import type * as taskAgentDiscovery from "../taskAgentDiscovery.js";
 import type * as taskContexts from "../taskContexts.js";
@@ -77,6 +79,7 @@ import type * as tasks from "../tasks.js";
 import type * as tiktokUploadActions from "../tiktokUploadActions.js";
 import type * as trilemma from "../trilemma.js";
 import type * as userContext from "../userContext.js";
+import type * as viewer from "../viewer.js";
 
 import type {
   ApiFromModules,
@@ -132,6 +135,7 @@ declare const fullApi: ApiFromModules<{
   lifecycle: typeof lifecycle;
   mediaActions: typeof mediaActions;
   mediaArtifacts: typeof mediaArtifacts;
+  operatorAccess: typeof operatorAccess;
   payments: typeof payments;
   planning: typeof planning;
   productContext: typeof productContext;
@@ -146,6 +150,7 @@ declare const fullApi: ApiFromModules<{
   seedData: typeof seedData;
   settlement: typeof settlement;
   settlementData: typeof settlementData;
+  stripeMoney: typeof stripeMoney;
   stripePayouts: typeof stripePayouts;
   taskAgentDiscovery: typeof taskAgentDiscovery;
   taskContexts: typeof taskContexts;
@@ -154,6 +159,7 @@ declare const fullApi: ApiFromModules<{
   tiktokUploadActions: typeof tiktokUploadActions;
   trilemma: typeof trilemma;
   userContext: typeof userContext;
+  viewer: typeof viewer;
 }>;
 
 /**

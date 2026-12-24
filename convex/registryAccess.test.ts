@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.stubEnv("ARBOR_PUBLIC_DEMO_MODE", "false");
   vi.stubEnv("HIVE_TEST_SECRET", SERVER_SECRET);
   requests.length = 0;
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const headers = JSON.stringify([...new Headers(init?.headers)]);
     requests.push(`${String(input)} ${headers} ${String(init?.body)}`);
     return new Response("{}", { status: 500 });
