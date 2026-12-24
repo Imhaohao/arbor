@@ -25,6 +25,7 @@ import {
   cardSignatureNote,
   verifyAgentCardSignatures,
 } from "../a2a-card-signing";
+import { readJson, readText } from "../limited-body";
 import { buildThreadedA2AMessage } from "./a2a-chat-threading";
 import type {
   SpecialistConfig,
@@ -286,6 +287,29 @@ async function postJsonRpcOnce(
   params: unknown,
   timeoutMs: number,
   extraHeaders: Record<string, string> = {},
+  redirect: RequestRedirect = "follow",
+): Promise<JsonRpcOk> {
+  const hangUp = new AbortController();
+  try {
+    return await withTimeout(
+      exchangeJsonRpc(endpoint, method, params, {
+        headers: extraHeaders,
+        redirect,
+        signal: hangUp.signal,
+      }),
+      timeoutMs,
+      `POST ${method}`,
+    );
+  } finally {
+    hangUp.abort();
+  }
+}
+
+async function exchangeJsonRpc(
+  endpoint: string,
+  method: string,
+  params: unknown,
+  transport: { headers: Record<string, string>; redirect: RequestRedirect; signal: AbortSignal },
 ): Promise<JsonRpcOk> {
   const body = JSON.stringify({
     jsonrpc: "2.0",
@@ -293,25 +317,20 @@ async function postJsonRpcOnce(
     method,
     params,
   });
-  const res = await withTimeout(
-    fetch(endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...extraHeaders },
-      body,
-    }),
-    timeoutMs,
-    `POST ${method}`,
-  );
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...transport.headers },
+    redirect: transport.redirect,
+    signal: transport.signal,
+    body,
+  });
   if (!res.ok) {
-    const text = await res.text().catch(() => "(no body)");
+    const text = await readText(res).catch(() => "(no body)");
     throw new Error(`A2A ${method} returned HTTP ${res.status}: ${text.slice(0, 200)}`);
   }
-  const json = (await res.json()) as {
-    error?: { message: string };
-    result?: A2AResult;
-  };
+  const json = await readJson<{ error?: { message: string }; result?: A2AResult }>(res);
   if (json.error) {
-    throw new Error(`A2A JSON-RPC error: ${json.error.message}`);
+    throw new Error(`A2A JSON-RPC error: ${String(json.error.message).slice(0, 1_000)}`);
   }
   if (!("result" in json) || json.result === undefined || json.result === null) {
     throw new Error(`A2A response missing result`);
@@ -382,6 +401,7 @@ async function postJsonRpc(
   params: unknown,
   timeoutMs: number,
   extraHeaders: Record<string, string> = {},
+  redirect: RequestRedirect = "follow",
 ): Promise<JsonRpcOk> {
   const sendWithDialectFallback = async (): Promise<JsonRpcOk> => {
     try {
@@ -391,6 +411,7 @@ async function postJsonRpc(
         params,
         timeoutMs,
         extraHeaders,
+        redirect,
       );
     } catch (err) {
       if (method !== "message/send" || !usesLegacyTextPartError(err)) throw err;
@@ -400,6 +421,7 @@ async function postJsonRpc(
         withLegacyTextParts(params),
         timeoutMs,
         extraHeaders,
+        redirect,
       );
     }
   };
@@ -422,6 +444,7 @@ export async function pollUntilTerminal(
   endpoint: string,
   taskId: string,
   authHeaders: Record<string, string> = {},
+  redirect: RequestRedirect = "follow",
 ): Promise<A2ATask> {
   for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt++) {
     if (attempt > 0) await sleep(POLL_INTERVAL_MS);
@@ -431,6 +454,7 @@ export async function pollUntilTerminal(
       { id: taskId },
       POLL_TIMEOUT_MS,
       authHeaders,
+      redirect,
     );
     const task = normalizeTaskResult(rpc.result);
     if (!task) {
@@ -489,17 +513,23 @@ export function extractText(task: A2ATask): string {
   return JSON.stringify(task.status);
 }
 
-/** Asks a keyless agent one question and waits for its answer. Throws unless it really finished. */
+/**
+ * Asks a keyless agent one question and waits for its answer. Throws unless it
+ * really finished. Redirects are refused, because the agent is a stranger and
+ * could point us at an address on this network.
+ */
 export async function askA2aAgent(endpoint: string, text: string): Promise<string> {
   const { result } = await postJsonRpc(
     endpoint,
     "message/send",
     { message: buildThreadedA2AMessage(text, crypto.randomUUID()) },
     45_000,
+    {},
+    "error",
   );
   let task = normalizeTaskResult(result);
   if (task && (task.status.state === "submitted" || task.status.state === "working")) {
-    task = await pollUntilTerminal(endpoint, task.id);
+    task = await pollUntilTerminal(endpoint, task.id, {}, "error");
   }
   const answer = (task ? extractText(task) : extractTextFromResult(result)).trim();
   if (task && task.status.state !== "completed") {

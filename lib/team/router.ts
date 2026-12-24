@@ -2,6 +2,7 @@
 // shortlist by the tools each agent really has, and allow "nobody fits".
 
 import { callOpenAIJSON } from "../openai";
+import { askModel } from "./ask-model";
 import type { PoolAgent } from "./pool";
 import {
   buildWordIndex,
@@ -89,7 +90,10 @@ export function createRouter(index: PoolIndex, record = new TrackRecord()): Rout
   let generalistVector: Promise<number[]> | undefined;
 
   async function shortlist(text: string, skip: ReadonlySet<string> = new Set()): Promise<Candidate[]> {
-    generalistVector ??= embedQuery(index, GENERALIST_JOB);
+    generalistVector ??= embedQuery(index, GENERALIST_JOB).catch((error: Error) => {
+      generalistVector = undefined;
+      throw error;
+    });
     const [vector, webVector] = await Promise.all([embedQuery(index, text), generalistVector]);
     const available = (agent: PoolAgent) => !skip.has(agent.id) && !record.isLocked(agent.id);
     const specialists = searchPool(index, wordIndex, { text, vector }, SHORTLIST, available);
@@ -105,17 +109,19 @@ export function createRouter(index: PoolIndex, record = new TrackRecord()): Rout
   }
 
   async function judge(job: string, candidates: Candidate[]): Promise<JudgeReply> {
-    return callOpenAIJSON<JudgeReply>({
+    const call = {
       systemPrompt: JUDGE_PROMPT,
       userPrompt: `Job: ${job}\n\nShortlist:\n${candidates.map((c, i) => describeCandidate(c, i + 1, record.describe(c.agent.id))).join("\n\n")}`,
       maxTokens: 1_500,
       timeoutMs: 45_000,
-      retries: 2,
-      purpose: "judge",
-    });
+      retries: 0,
+      purpose: "judge" as const,
+    };
+    return askModel(() => callOpenAIJSON<JudgeReply>(call));
   }
 
   async function route(job: string, skip?: ReadonlySet<string>): Promise<RouteDecision> {
+    record.refresh();
     let candidates = await shortlist(job, skip);
     let reply = await judge(job, candidates);
     let picks = toPicks(reply, candidates);

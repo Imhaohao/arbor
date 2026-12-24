@@ -105,7 +105,8 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
 /** Longest-prefix lookup. Returns undefined for unknown models so callers can
  * record "cost unknown" instead of silently costing the call at $0. */
 export function priceForModel(model: string): ModelPrice | undefined {
-  const key = model.trim().toLowerCase();
+  // Gateways put the vendor in front of the name, as in "openai/gpt-4o-mini".
+  const key = model.trim().toLowerCase().split("/").pop()!;
   let best: string | undefined;
   for (const candidate of Object.keys(MODEL_PRICES)) {
     if (key.startsWith(candidate) && (!best || candidate.length > best.length)) {

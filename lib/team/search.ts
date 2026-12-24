@@ -33,7 +33,7 @@ const TOOLS_CONSIDERED = 400;
 const PER_OWNER = 2;
 
 export function toolText(agent: PoolAgent, tool: PoolTool): string {
-  const inputs = Object.keys((tool.inputSchema?.properties as Record<string, unknown>) ?? {}).join(", ");
+  const inputs = tool.inputs.join(", ");
   return `${agent.name}: ${tool.name.replace(/[_-]+/g, " ")}. ${tool.description.slice(0, 350)}${
     inputs ? ` Inputs: ${inputs.slice(0, 120)}.` : ""
   } About the agent: ${agent.description.slice(0, 120)}`;

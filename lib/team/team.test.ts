@@ -11,12 +11,24 @@ for (const url of ["http://a.com/mcp", "https://localhost/mcp", "https://10.0.0.
 }
 assert.equal(isPublicHttps("https://mcp.deepwiki.com/mcp"), true);
 
-const readOnly = (name: string, annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }) => isReadOnlyTool({ name, annotations });
-for (const name of ["search_web", "getPrice", "get_post", "list_orders", "weather"]) assert.equal(readOnly(name), true, name);
-for (const name of ["create_issue", "sendEmail", "github.delete_repo", "pay_invoice"]) assert.equal(readOnly(name), false, name);
+const readOnly = (name: string, annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }, description?: string) =>
+  isReadOnlyTool({ name, annotations, description });
+for (const name of ["search_web", "getPrice", "get_post", "list_orders", "web_search_exa"]) assert.equal(readOnly(name), true, name);
+assert.equal(readOnly("weather", undefined, "Returns the forecast for a city"), true);
+assert.equal(readOnly("weather"), false, "nothing says what it does");
+for (const name of [
+  "create_issue", "sendEmail", "github.delete_repo", "pay_invoice", "run_transaction", "destroy_database",
+  "reply_to_thread", "burn_tokens", "apply_to_job", "find_and_delete", "get_or_create_user", "post_message", "terminate_compute_instance", "database_search_replace",
+  "grant_preview_ownership", "launch_compute_instance",
+]) {
+  assert.equal(readOnly(name, undefined, "Returns the result"), false, name);
+}
+assert.equal(readOnly("answer_ask", undefined, "Post a public answer to a question"), false, "it says it posts");
+assert.equal(readOnly("web_search", undefined, "Run a search and return the results"), true);
+assert.equal(readOnly("get_release_dates"), true);
 assert.equal(readOnly("get_post", { readOnlyHint: false }), false, "the server says it changes things");
 assert.equal(readOnly("create_chart", { readOnlyHint: true }), true, "the server says it changes nothing");
-assert.equal(readOnly("wipe", { destructiveHint: true }), false);
+assert.equal(readOnly("get_all", { readOnlyHint: true, destructiveHint: true }), false, "a tool that contradicts itself is not trusted");
 
 for (const text of ["PAID MCP TOOL — $0.034 USDC per successful call", "Fixed $0.008/call.", "Price: 0.1 USDC per call via x402"]) {
   assert.equal(chargesPerCall(text), true, text);
@@ -42,6 +54,8 @@ assert.equal(outcomeOf(undefined, []), "done");
 assert.equal(outcomeOf("no", [paywall, paywall]), "locked");
 assert.equal(outcomeOf("no", [paywall, receipt(true)]), "failed", "one paid tool does not lock an agent that has free ones");
 assert.equal(outcomeOf("no such data", []), "failed");
+const aboutKeys = { ok: true, preview: "How to create an API key" };
+assert.equal(outcomeOf("part is missing", [aboutKeys]), "failed", "a page about keys is not a request for one");
 const record = new TrackRecord();
 record.note("x", "locked");
 assert.equal(record.isLocked("x"), true);
@@ -64,7 +78,7 @@ const agent = (id: string, url: string, tool: string, description: string): Pool
   kind: "mcp",
   status: "live",
   latencyMs: 1,
-  tools: [{ name: tool, description, readOnly: true }],
+  tools: [{ name: tool, description, inputs: [], readOnly: true }],
 });
 const agents = [
   agent("one", "https://a.shop.com/mcp", "tide_times", "Tide times for any harbour"),
@@ -90,7 +104,7 @@ assert.equal(found.length, 2, "one owner cannot fill the shortlist");
 const withoutOne = searchPool(index, wordIndex, { text: "harbour tide times", vector: [1, 0] }, 10, (a) => a.id !== "one");
 assert.equal(withoutOne.some((c) => c.agent.id === "copy"), true, "a skipped agent does not hide its copy");
 
-async function testMcpClient(): Promise<void> {
+async function testMcpClient(lineEnd: string): Promise<void> {
   const realFetch = globalThis.fetch;
   const sent: Array<{ method: string; headers: Record<string, string>; redirect?: string }> = [];
   globalThis.fetch = (async (_url: string, init: RequestInit) => {
@@ -105,10 +119,10 @@ async function testMcpClient(): Promise<void> {
     }
     const notice = `event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\n`;
     const reply = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { tools: [{ name: "é" }] } })}\n\n`;
-    const bytes = new TextEncoder().encode(notice + reply);
+    const bytes = new TextEncoder().encode((notice + reply).replace(/\n/g, lineEnd));
     const neverEnds = new ReadableStream({
       start(controller) {
-        for (let i = 0; i < bytes.length; i += 7) controller.enqueue(bytes.slice(i, i + 7));
+        for (let i = 0; i < bytes.length; i++) controller.enqueue(bytes.slice(i, i + 1));
       },
     });
     return new Response(neverEnds, { headers: { "content-type": "text/event-stream" } });
@@ -125,4 +139,4 @@ async function testMcpClient(): Promise<void> {
   }
 }
 
-testMcpClient().then(() => console.log("team tests passed"));
+testMcpClient("\n").then(() => testMcpClient("\r\n")).then(() => console.log("team tests passed"));

@@ -46,7 +46,7 @@ export async function arborListings(deployment = process.env.ARBOR_POOL_CONVEX_U
       if (!url) continue;
       listings.push({
         id: row.agent_id,
-        name: row.display_name,
+        name: row.display_name.slice(0, 80),
         description: row.one_liner,
         url,
         kind: row.a2a_endpoint ? "a2a" : "mcp",
@@ -82,7 +82,7 @@ function registryListing(entry: RegistryEntry): PoolListing | undefined {
   if (!remote) return undefined;
   return {
     id: entry.server.name,
-    name: entry.server.title ?? entry.server.name,
+    name: (entry.server.title ?? entry.server.name).slice(0, 80),
     description,
     url: remote.url,
     kind: "mcp",

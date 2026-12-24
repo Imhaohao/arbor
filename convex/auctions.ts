@@ -1440,7 +1440,8 @@ async function recordExecutionUsage(
   totals: UsageTotals,
   calls: LlmCallRecord[],
 ) {
-  if (totals.calls === 0) return;
+  // An unpriced call has an unknown cost, not a zero one, so the task stays "unmeasured".
+  if (totals.calls === 0 || totals.unpriced_calls > 0) return;
   await ctx.runMutation(internal.tasks._recordExecutionUsage, {
     task_id,
     cost_usd: totals.cost_usd ?? 0,

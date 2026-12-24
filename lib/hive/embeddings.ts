@@ -88,7 +88,8 @@ function azureEmbedConfig(): {
 }
 
 async function azureEmbed(texts: string[]): Promise<number[][]> {
-  const config = azureEmbedConfig()!;
+  const config = azureEmbedConfig();
+  if (!config) throw new Error("the Azure embedding settings are missing (AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_EMBEDDING_DEPLOYMENT)");
   const version = process.env.AZURE_OPENAI_API_VERSION?.trim() || "2024-10-21";
   const url = `${config.endpoint}/openai/deployments/${config.deployment}/embeddings?api-version=${version}`;
   const controller = new AbortController();

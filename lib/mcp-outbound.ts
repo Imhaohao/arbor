@@ -9,6 +9,8 @@
  * tools/call against any compliant server.
  */
 
+import { readChunks, readJson, readText } from "./limited-body";
+
 interface JsonRpcRequest {
   jsonrpc: "2.0";
   id: number;
@@ -281,31 +283,45 @@ export class McpHttpError extends Error {
   }
 }
 
+function dataOf(event: string): string {
+  return event
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart())
+    .join("\n");
+}
+
+const EVENT_END = /\r?\n\r?\n/;
+
 /** Reads a streamed reply until our own response arrives; servers may keep the stream open. */
 async function readStreamedReply<T>(res: Response, id: number): Promise<JsonRpcResponse<T>> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffered = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (value) buffered += decoder.decode(value, { stream: true });
-    const events = buffered.split(/\r?\n\r?\n/);
-    const unfinished = done ? "" : (events.pop() ?? "");
-    for (const event of events) {
-      const data = event
-        .split(/\r?\n/)
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).trimStart())
-        .join("\n");
-      if (!data.startsWith("{")) continue;
-      const message = JSON.parse(data) as JsonRpcResponse<T>;
-      if (message.id !== id) continue;
-      void reader.cancel();
-      return message;
+  const ours = (event: string): JsonRpcResponse<T> | undefined => {
+    const data = dataOf(event);
+    if (!data.startsWith("{")) return undefined;
+    const message = JSON.parse(data) as JsonRpcResponse<T>;
+    return message.id === id ? message : undefined;
+  };
+  // Kept in pieces, because joining a long unfinished event again for every small piece is slow.
+  let unfinished: string[] = [];
+  let tail = "";
+  for await (const piece of readChunks(res)) {
+    unfinished.push(piece);
+    // A blank line can be split over pieces, so the last few characters are looked at again.
+    if (!EVENT_END.test(tail + piece)) {
+      tail = (tail + piece).slice(-3);
+      continue;
     }
-    buffered = unfinished;
-    if (done) throw new Error("the stream ended without a reply");
+    const events = unfinished.join("").split(EVENT_END);
+    unfinished = [events.pop()!];
+    tail = unfinished[0].slice(-3);
+    for (const event of events) {
+      const reply = ours(event);
+      if (reply) return reply;
+    }
   }
+  const last = ours(unfinished.join(""));
+  if (last) return last;
+  throw new Error("the stream ended without a reply");
 }
 
 /**
@@ -331,7 +347,7 @@ export async function connectMcp(url: string, timeoutMs = 10_000): Promise<McpCo
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(limitMs),
     });
-    if (!res.ok) throw new McpHttpError(res.status, (await res.text()).slice(0, 200));
+    if (!res.ok) throw new McpHttpError(res.status, (await readText(res)).slice(0, 200));
     sessionId = res.headers.get("mcp-session-id") ?? sessionId;
     return res;
   }
@@ -342,8 +358,8 @@ export async function connectMcp(url: string, timeoutMs = 10_000): Promise<McpCo
     const streamed = (res.headers.get("content-type") ?? "").includes("text/event-stream");
     const reply = streamed
       ? await readStreamedReply<T>(res, id)
-      : ((await res.json()) as JsonRpcResponse<T>);
-    if (reply.error) throw new Error(`${method}: ${reply.error.message}`);
+      : await readJson<JsonRpcResponse<T>>(res);
+    if (reply.error) throw new Error(`${method}: ${String(reply.error.message).slice(0, 300)}`);
     if (reply.result === undefined) throw new Error(`${method} returned no result`);
     return reply.result;
   }

@@ -5,6 +5,9 @@
 //   npm run team -- pick "<job>"            show which agents would do a job
 //   npm run team -- run "<goal>" [--max-cost 1]
 //   npm run team -- mcp                     serve the pool to Claude Code, Cursor or Codex
+//
+// `npm run team:install` makes the same commands work from any folder, as
+// `arbor-team run "<goal>"`, without needing this repository to stay in place.
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -15,6 +18,7 @@ import { createRouter, type RouteDecision, type Router } from "../lib/team/route
 import { runTeam, type TeamRun } from "../lib/team/run";
 import { serveTeamMcp } from "../lib/team/mcp-server";
 import { TrackRecord } from "../lib/team/track-record";
+import type { PoolIndex } from "../lib/team/search";
 import { arborListings, publicRegistryListings, sampleListings } from "../lib/team/sources";
 import { buildIndex, loadCheck, loadIndex, saveCheck, saveIndex } from "../lib/team/store";
 
@@ -41,18 +45,35 @@ async function sync(extra: number): Promise<void> {
   console.log(`Arbor's own: ${countBy(agents.slice(0, own.length))}`);
   if (extra > 0) console.log(`From the registry: ${countBy(agents.slice(own.length))}`);
 
+  refuseWorsePool(agents);
   saveCheck(POOL_DIRECTORY, agents);
   await rebuildIndex(agents);
 }
 
+/** When the network drops during a check, everyone looks dead. That must not replace a good pool. */
+function refuseWorsePool(agents: PoolAgent[]): void {
+  const now = agents.filter((agent) => agent.status === "live").length;
+  const before = previousIndex()?.agents.length ?? 0;
+  if (now >= before / 2 && now > 0) return;
+  throw new Error(`Only ${now} agents answered, and the saved pool has ${before}, so it was kept. Check the network and sync again. To start over with a smaller pool, delete ${POOL_DIRECTORY}/pool.json first.`);
+}
+
+/** Vectors from the last index are reused, but a lost or damaged one must not stop a rebuild. */
+function previousIndex(): PoolIndex | undefined {
+  try {
+    return loadIndex(POOL_DIRECTORY);
+  } catch {
+    return undefined;
+  }
+}
+
 async function rebuildIndex(agents: PoolAgent[]): Promise<void> {
-  const previous = existsSync(join(POOL_DIRECTORY, "pool.json")) ? loadIndex(POOL_DIRECTORY) : undefined;
+  const previous = previousIndex();
   const index = await buildIndex(agents, previous, (done, total) => {
     if (done % 1_920 === 0 || done === total) console.log(`  ${done} of ${total} new tools indexed`);
   });
   saveIndex(POOL_DIRECTORY, index);
-  const routable = new Set(index.refs.map((ref) => ref.agent)).size;
-  console.log(`Ready: ${routable} agents with ${index.refs.length} look-up tools, searchable by ${index.embedder}`);
+  console.log(`Ready: ${index.agents.length} agents with ${index.refs.length} look-up tools, searchable by ${index.embedder}`);
 }
 
 function openRouter(): Router {
@@ -61,7 +82,7 @@ function openRouter(): Router {
   if (daysOld >= STALE_AFTER_DAYS) {
     console.error(`The agent pool was last checked ${daysOld} days ago. Refresh it with \`npm run team -- sync\`.`);
   }
-  return createRouter(index, new TrackRecord(join(POOL_DIRECTORY, "record.json")));
+  return createRouter(index, new TrackRecord(join(POOL_DIRECTORY, "record.jsonl")));
 }
 
 function printDecision(decision: RouteDecision): void {
@@ -92,7 +113,7 @@ async function main(): Promise<void> {
   const [command, text] = positionals;
   if (command === "sync") return sync(Number(values.extra));
   if (command === "index") return rebuildIndex(loadCheck(POOL_DIRECTORY));
-  if (command === "mcp") return serveTeamMcp(openRouter());
+  if (command === "mcp") return serveTeamMcp(openRouter);
   if ((command !== "pick" && command !== "run") || !text) {
     throw new Error('Use: sync | index | pick "<job>" | run "<goal>" | mcp');
   }
@@ -109,7 +130,11 @@ async function main(): Promise<void> {
   printRun(run, savedTo);
 }
 
-main().catch((error: Error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+main().then(
+  // The server lives until its client leaves; anything else is finished here.
+  () => process.argv[2] !== "mcp" && process.exit(0),
+  (error: Error) => {
+    console.error(error.message);
+    process.exit(1);
+  },
+);
