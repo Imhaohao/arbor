@@ -95,6 +95,41 @@ describe("agent registry", () => {
     expect(JSON.stringify(rows)).not.toContain(ADMIN_TOKEN);
   });
 
+  test("the operator can do everything a stranger is refused", async () => {
+    const { t, endpoint } = await withListedAgent();
+    const admin_token = ADMIN_TOKEN;
+    const { starting_reputation: _r, discovered_for: _d, ...listed } = LISTED;
+
+    // Register under an existing name, naming a server secret.
+    await expect(
+      t.action(api.hiveRegistry.registerAgent, {
+        ...listed,
+        a2a_endpoint: "https://registered.test/a2a",
+        a2a_api_key_env: "HIVE_TEST_SECRET",
+        admin_token,
+      }),
+    ).resolves.toMatchObject({ agent_id: LISTED.agent_id, registered: true });
+    expect(await endpoint(LISTED.agent_id)).toBe("https://registered.test/a2a");
+
+    // Edit a listed agent.
+    await expect(
+      t.mutation(api.discoveredSpecialists.upsert, { ...LISTED, admin_token }),
+    ).resolves.toMatchObject({ updated: true });
+    expect(await endpoint(LISTED.agent_id)).toBe(LISTED.a2a_endpoint);
+
+    // Store and read a key.
+    const agent_id = LISTED.agent_id;
+    await t.mutation(api.a2aOutboundKeys.setKey, {
+      admin_token,
+      agent_id,
+      api_key: "agent-key",
+      source: "test",
+    });
+    await expect(
+      t.query(api.a2aOutboundKeys.getForAgent, { admin_token, agent_id }),
+    ).resolves.toMatchObject({ api_key: "agent-key" });
+  });
+
   test("anyone can still register a new agent", async () => {
     const { t, endpoint } = await withListedAgent();
     await expect(
